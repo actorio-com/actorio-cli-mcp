@@ -7,6 +7,10 @@ from actorio_cli.client import Client, ApiError
 from actorio_cli.config import Config, load_config, save_config
 import actorio_cli.config as cfg_module
 
+# Search kinds the CLI has commands for. The server may report others (e.g.
+# "reverse", which only works in the web app), so whoami filters to these.
+CLI_SEARCH_KINDS = ("products", "favorites", "amazon")
+
 
 def login(
     base_url: str = typer.Option(
@@ -82,5 +86,6 @@ def whoami():
     typer.echo(f"Token label: {me.get('token_label') or cfg.token_label}")
     searches = me.get("searches") or {}
     if searches:
-        allowed = [k for k, ok in searches.items() if ok]
+        # Only list search kinds this CLI actually has commands for.
+        allowed = [k for k, ok in searches.items() if ok and k in CLI_SEARCH_KINDS]
         typer.echo(f"Searches: {', '.join(allowed) if allowed else 'none'}")

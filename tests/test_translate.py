@@ -33,7 +33,12 @@ def test_keyword_param_becomes_positional():
 def test_kind_detection():
     assert translate("/products/favorites/?store=x.es")[0].startswith("actorio favorites search")
     assert translate("/products/amazon_search/?store=x.es")[0].startswith("actorio amazon search")
-    assert translate("/products/reverse_search/?store=x.es")[0].startswith("actorio reverse search")
+
+
+def test_reverse_search_url_is_rejected():
+    import pytest
+    with pytest.raises(ValueError, match="web app"):
+        translate("/products/reverse_search/?asin_list=B000000001")
 
 
 def test_unknown_param_warns():

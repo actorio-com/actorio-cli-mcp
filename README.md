@@ -1,8 +1,8 @@
 # actorio-cli
 
 A command-line client and MCP server for Actorio's product search. It wraps the
-same search endpoints the web UI uses (products, favorites, Amazon, reverse
-lookup) and exposes them both as interactive CLI commands and as tools for AI
+same search endpoints the web UI uses (products, favorites, Amazon) and
+exposes them both as interactive CLI commands and as tools for AI
 assistants via the Model Context Protocol.
 
 ## Install
@@ -62,7 +62,7 @@ token on this machine).
 
 ## Commands
 
-Every search command accepts `--limit` (server default 20, or 16 for reverse search; max 100), `--offset` (default 0) and `--json`.
+Every search command accepts `--limit` (server default 20; max 100), `--offset` (default 0) and `--json`.
 Without `--json`, results render as a Rich table mirroring the webapp
 product table: identifiers (ASIN/EAN/SKU), Amazon + supplier titles,
 VAT-aware supplier price (net/gross with EUR equivalents), and
@@ -103,12 +103,7 @@ returns every field the backend has for each row.
   ```bash
   actorio amazon search --store amazon.es --marketplace DE --roi-min 20
   ```
-- `actorio reverse search ASINS [--actorio-only] [--limit] [--offset] [--json]`
-  — reverse lookup for one or more ASINs (comma or space separated).
-  ```bash
-  actorio reverse search "B09XYZ1234,B08ABC5678"
-  ```
-- `actorio products|favorites|amazon|reverse export [filters...] [--format csv|xlsx] [--output FILE]`
+- `actorio products|favorites|amazon export [filters...] [--format csv|xlsx] [--output FILE]`
   — download the full filtered result set (up to 2500 rows), matching the
   web UI's export buttons. Exports cost more credits than searches.
   ```bash
@@ -213,7 +208,6 @@ matching CLI command (including all advanced filters):
 - `search_products`
 - `search_favorites`
 - `search_amazon` — Amazon Flip arbitrage search
-- `reverse_lookup` — takes `asins` (comma/space separated)
 - `export_results` — saves a CSV/XLSX export to a local path
 - `get_usage` — credit balance and reset date
 
@@ -235,8 +229,8 @@ Delete it with `actorio logout`.
 
 ## Pagination
 
-Search commands take `--limit` (results per request; server default 20 for
-products/favorites/amazon, 16 for reverse, max 100) and `--offset` (skip
+Search commands take `--limit` (results per request; server default 20,
+max 100) and `--offset` (skip
 this many results, default 0). When using `--json`, check
 `pagination.has_more` to decide whether to fetch more by increasing
 `--offset` by `--limit`.

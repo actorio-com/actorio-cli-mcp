@@ -54,7 +54,7 @@ _PRODUCT_PARAMS = (
 )
 
 _MULTI_VALUE = {"store", "size", "category"}
-_BOOL = {"missing_fba", "multipack", "variations", "hazmat", "suppressed_buybox", "actorio_only"}
+_BOOL = {"missing_fba", "multipack", "variations", "hazmat", "suppressed_buybox"}
 _TRUE_VALUES = {"true", "1", "on", "yes"}
 _KEYWORD_PARAMS = ("keywords", "q")
 _IGNORED_PARAMS = {"page", "csrfmiddlewaretoken", "format"}  # pagination/session noise
@@ -77,7 +77,9 @@ def translate(text: str) -> tuple[str, list[str]]:
     elif "amazon" in path_lower:
         kind = "amazon"
     elif "reverse" in path_lower:
-        kind = "reverse"
+        # Reverse search runs in the webapp's frontend; the backend has no
+        # data for it, so the CLI has no equivalent command.
+        raise ValueError("Reverse search is only available in the Actorio web app")
     elif "search" in path_lower:
         kind = "products"
     else:

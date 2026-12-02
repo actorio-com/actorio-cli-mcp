@@ -30,11 +30,8 @@ def test_amazon_search(mock_client_cls, isolated_config_path):
     assert "lego" in str(m.search.call_args.args[1])
 
 
-@patch("actorio_cli.commands._common.Client")
-def test_reverse_search(mock_client_cls, isolated_config_path):
-    _login()
-    m = MagicMock(); m.search.return_value = EMPTY; mock_client_cls.return_value = m
+def test_reverse_command_removed():
+    """Reverse search runs in the webapp frontend only (issue #1)."""
     result = runner.invoke(app, ["reverse", "search", "B00X"])
-    assert result.exit_code == 0
-    assert m.search.call_args.args[0] == "reverse"
-    assert "B00X" in str(m.search.call_args.args[1])
+    assert result.exit_code != 0
+    assert "No such command" in result.output
