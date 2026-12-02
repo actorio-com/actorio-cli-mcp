@@ -303,20 +303,6 @@ async def test_http_transport_rejects_unauthenticated_call(isolated_config_path)
 
 
 @pytest.mark.asyncio
-async def test_reverse_lookup_maps_asins(isolated_config_path):
-    save_config(Config(base_url="https://a", token="t", token_label="l"))
-    from actorio_cli.mcp_server import _tool_handler
-    with patch("actorio_cli.mcp_server.Client") as mock_cls:
-        client = MagicMock()
-        client.search.return_value = {"results": [], "pagination": {}}
-        client.last_credits = None
-        mock_cls.return_value = client
-        await _tool_handler("reverse_lookup", {"asins": "B000000001 B000000002"})
-    params = client.search.call_args.args[1]
-    assert params["asin_list"] == "B000000001 B000000002"
-
-
-@pytest.mark.asyncio
 async def test_get_usage_tool(isolated_config_path):
     save_config(Config(base_url="https://a", token="t", token_label="l"))
     from actorio_cli.mcp_server import _tool_handler
@@ -335,7 +321,7 @@ async def test_all_tools_have_schemas(isolated_config_path):
     names = {t.name for t in TOOLS}
     assert names == {
         "search_products", "search_favorites", "search_amazon",
-        "reverse_lookup", "export_results", "get_usage",
+        "export_results", "get_usage",
     }
     products = next(t for t in TOOLS if t.name == "search_products")
     props = products.inputSchema["properties"]
@@ -672,14 +658,6 @@ def test_to_query_params_remaps_query_to_keywords():
     assert params["country"] == "DE"
 
 
-def test_to_query_params_remaps_asins_to_asin_list():
-    from actorio_cli.mcp_server import _to_query_params
-
-    params = _to_query_params({"asins": "B001 B002"})
-    assert "asins" not in params
-    assert params["asin_list"] == "B001 B002"
-
-
 def test_to_query_params_handles_empty_and_none():
     from actorio_cli.mcp_server import _to_query_params
 
@@ -793,7 +771,6 @@ def test_build_http_app_revocation_endpoint_exists():
         ("search_products", []),
         ("search_favorites", []),
         ("search_amazon", []),
-        ("reverse_lookup", ["asins"]),
         ("get_usage", []),
     ],
 )
@@ -803,15 +780,6 @@ def test_tool_schema_required_fields(tool_name, required_keys):
 
     tool = next(t for t in TOOLS if t.name == tool_name)
     assert tool.inputSchema.get("required", []) == required_keys
-
-
-def test_reverse_lookup_requires_asins():
-    """reverse_lookup must require 'asins' — it's the only way to specify what
-    to look up."""
-    from actorio_cli.mcp_server import TOOLS
-
-    reverse = next(t for t in TOOLS if t.name == "reverse_lookup")
-    assert "asins" in reverse.inputSchema.get("required", [])
 
 
 def test_get_usage_schema_is_minimal():
@@ -1010,32 +978,6 @@ async def test_search_limit_offset_stripped_from_params(isolated_config_path):
     assert params["keywords"] == "test"
 
 
-@pytest.mark.asyncio
-async def test_http_transport_reverse_lookup(
-    isolated_config_path, http_context, http_auth_context
-):
-    """reverse_lookup over HTTP transport — asins are remapped correctly."""
-    import actorio_cli.mcp_server as mcp_server
-
-    with patch("actorio_cli.mcp_server.Client") as mock_cls:
-        client = MagicMock()
-        client.mcp_search.return_value = {
-            "summary": {"total": 0}, "preview": [], "preview_count": 0,
-        }
-        client.last_credits = None
-        mock_cls.return_value = client
-        await mcp_server._tool_handler(
-            "reverse_lookup", {"asins": "B000000001", "actorio_only": True}
-        )
-
-    mock_cls.assert_called_once_with(
-        base_url="https://app.actorio.example", token="act_http_test"
-    )
-    params = client.mcp_search.call_args.args[1]
-    assert params["asin_list"] == "B000000001"
-    assert params["actorio_only"] == "true"
-
-
 # ---------------------------------------------------------------------------
 # Auto-export: when a search returns more results than the current page
 # contains, _tool_handler also calls export_link so the AI can offer a
@@ -1200,3 +1142,15 @@ def test_buy_quote_id_is_on_every_search_tool():
         if tool.name in ("get_usage", "export_results"):
             continue
         assert "buy_quote_id" in tool.inputSchema["properties"], tool.name
+
+
+@pytest.mark.asyncio
+async def test_reverse_lookup_tool_removed(isolated_config_path):
+    """Reverse search runs in the webapp frontend only (issue #1)."""
+    save_config(Config(base_url="https://a", token="t", token_label="l"))
+    from actorio_cli.mcp_server import TOOLS, _build_tools, _tool_handler
+    assert "reverse_lookup" not in {t.name for t in TOOLS}
+    assert "reverse_lookup" not in {t.name for t in _build_tools(free_search=True)}
+    with patch("actorio_cli.mcp_server.Client"):
+        result = await _tool_handler("reverse_lookup", {"asins": "B000000001"})
+    assert "Unknown tool" in result[0].text

@@ -1,7 +1,7 @@
 # Actorio CLI — Agent Setup Guide
 
 How to give a coding agent (Claude Code, Codex, or any MCP-capable assistant)
-access to Actorio's product search, reverse lookup, Amazon Flip, and export
+access to Actorio's product search, Amazon Flip, and export
 capabilities.
 
 > **Using claude.ai, the Claude Desktop app or Cowork?** You don't need any of
@@ -68,7 +68,7 @@ actorio usage
 
 The `actorio mcp` command starts a Model Context Protocol server on stdio.
 Your agent launches it as a subprocess and discovers its tools automatically.
-Once configured, the agent can call `search_products`, `reverse_lookup`,
+Once configured, the agent can call `search_products`, `search_amazon`,
 `export_results`, etc. without any prompting.
 
 ### Claude Code
@@ -159,7 +159,6 @@ webapp filter set exactly.
 | `search_products` | Full product catalog search with all 40+ filters (country, store, price, ROI, profit, marketplace, FBA, hazmat, etc.) |
 | `search_favorites` | Same filters, scoped to the user's saved favorites |
 | `search_amazon` | Amazon Flip — cross-marketplace Amazon-to-Amazon arbitrage. `store` is the source you buy from; `marketplace` the target |
-| `reverse_lookup` | Given one or more ASINs, returns Amazon-side listing data (store fields are nulled for privacy) |
 | `export_results` | Download the full result set as CSV or XLSX (up to 2 500 rows), saved to a local file path. Costs 5× a search |
 | `get_usage` | Current credit balance, monthly allowance, reset date |
 
@@ -210,7 +209,7 @@ need to paste anything extra.
 
 | Action | Credits |
 |---|---|
-| Search (products, favorites, amazon, reverse) | **1** |
+| Search (products, favorites, amazon) | **1** |
 | Export (CSV or XLSX) | **5** |
 
 Your monthly allowance depends on your Actorio subscription plan. The agent

@@ -3,11 +3,10 @@ from actorio_cli.commands import auth, credits as credits_cmd, translate, usage 
 from actorio_cli.commands.products import products_app
 from actorio_cli.commands.favorites import favorites_app
 from actorio_cli.commands.amazon import amazon_app
-from actorio_cli.commands.reverse import reverse_app
 import actorio_cli.version_check as version_check
 
 app = typer.Typer(
-    help="Actorio CLI — product search, Amazon Flip, reverse lookup, exports and MCP server",
+    help="Actorio CLI — product search, Amazon Flip, exports and MCP server",
     # no_args_is_help=False: the callback below shows help for a bare
     # `actorio`, and also needs to run so `--version` works.
     no_args_is_help=False,
@@ -21,7 +20,6 @@ app.command("translate")(translate.translate_cmd)
 app.add_typer(products_app, name="products")
 app.add_typer(favorites_app, name="favorites")
 app.add_typer(amazon_app, name="amazon")
-app.add_typer(reverse_app, name="reverse")
 
 
 @app.callback(

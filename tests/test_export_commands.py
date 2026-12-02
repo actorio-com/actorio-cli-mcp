@@ -55,7 +55,7 @@ def test_products_export_xlsx(mock_client_cls, isolated_config_path, tmp_path, m
 def test_export_rejects_bad_format(mock_client_cls, isolated_config_path):
     _login()
     mock_client_cls.return_value = _client_mock()
-    result = runner.invoke(app, ["reverse", "export", "B000000001", "--format", "pdf"])
+    result = runner.invoke(app, ["amazon", "export", "--format", "pdf"])
     assert result.exit_code == 1
     assert "csv or xlsx" in result.output
 
@@ -89,22 +89,6 @@ def test_search_sends_advanced_filters(mock_client_cls, isolated_config_path):
     assert params["missing_fba"] == "true"
     assert params["category"] == ["toys", "games"]
     assert params["marketplace"] == "DE"
-
-
-@patch("actorio_cli.commands._common.Client")
-def test_reverse_search_sends_asin_list(mock_client_cls, isolated_config_path):
-    _login()
-    m = MagicMock()
-    m.search.return_value = {
-        "results": [],
-        "pagination": {"page": 1, "per_page": 20, "total": 0, "has_more": False},
-    }
-    m.last_credits = None
-    mock_client_cls.return_value = m
-    result = runner.invoke(app, ["reverse", "search", "B000000001,B000000002"])
-    assert result.exit_code == 0, result.output
-    params = m.search.call_args.args[1]
-    assert params["asin_list"] == "B000000001,B000000002"
 
 
 @patch("actorio_cli.commands._common.Client")

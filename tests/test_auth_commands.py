@@ -50,7 +50,7 @@ def test_whoami_logged_in(mock_client_cls, isolated_config_path):
         "username": "alice", "email": "alice@example.com",
         "token_label": "laptop",
         "searches": {"products": True, "favorites": True,
-                     "amazon": False, "reverse": False},
+                     "amazon": False, "reverse": True},
     }
     result = runner.invoke(app, ["whoami"])
     assert result.exit_code == 0, result.output

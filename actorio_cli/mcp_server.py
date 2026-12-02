@@ -41,7 +41,7 @@ DJANGO_BASE_URL: str | None = None
 _PAGINATION_PROPS = {
     "limit": {
         "type": "integer",
-        "description": "Results per request (server default: 20, or 16 for reverse search; max 100)",
+        "description": "Results per request (server default: 20; max 100)",
     },
     "offset": {
         "type": "integer",
@@ -145,11 +145,6 @@ _AMAZON_FILTER_PROPS = {
         "enum": ["amazon.de", "amazon.es", "amazon.fr", "amazon.co.uk", "amazon.it"],
         "description": "Source Amazon marketplace to buy from",
     },
-}
-
-_REVERSE_FILTER_PROPS = {
-    "asins": {"type": "string", "description": "One or more ASINs, comma/space separated"},
-    "actorio_only": {"type": "boolean", "description": "Only return ASINs with an Actorio supplier match"},
 }
 
 _CREDITS_NOTE = (
@@ -264,21 +259,6 @@ def _build_tools(free_search: bool) -> list[Tool]:
             annotations=ToolAnnotations(readOnlyHint=True),
         ),
         Tool(
-            name="reverse_lookup",
-            description=(
-                "Reverse search: given ASINs, find whether Actorio knows profitable "
-                "supplier matches. Source-store details are intentionally hidden. "
-                "Pass export_format='csv' to get a downloadable file alongside "
-                "the summary. " + _CREDITS_NOTE
-            ),
-            inputSchema={
-                "type": "object",
-                "required": ["asins"],
-                "properties": {**_REVERSE_FILTER_PROPS, **export_format_prop, **_BUY_PROP, **_PAGINATION_PROPS},
-            },
-            annotations=ToolAnnotations(readOnlyHint=True),
-        ),
-        Tool(
             name="export_results",
             description=(
                 "Buy the full result set that a previous search quoted, and get a "
@@ -329,7 +309,6 @@ _KIND_BY_TOOL = {
     "search_products": "products",
     "search_favorites": "favorites",
     "search_amazon": "amazon",
-    "reverse_lookup": "reverse",
 }
 
 
@@ -350,8 +329,6 @@ def _to_query_params(args: dict) -> dict:
     args = dict(args or {})
     if "query" in args:
         args["keywords"] = args.pop("query")
-    if "asins" in args:
-        args["asin_list"] = args.pop("asins")
     for new_key, api_key in _FLAG_ALIASES.items():
         if new_key in args:
             args[api_key] = args.pop(new_key)
