@@ -41,14 +41,13 @@ installed version.
 
 ## Authentication
 
-> **Logged in to the old test address before December 2026?** Log in again with the URL below. Your
+> **Logged in to the old test address before December 2026?** Upgrade (`pipx upgrade actorio-cli`), then log in again. Your
 > account, credits and usage are the same.
 
 Log in once per machine using the device-code flow:
 
 ```bash
-actorio login --base-url https://ai.actorio.com
-```
+actorio login
 ```
 
 The CLI prints a short user code and a verification URL. Open the URL in a
@@ -72,10 +71,11 @@ monthly totals. With `--price-reference avg30` the table switches to the
 30-day-average price/profit columns, like the webapp toggle. `--json`
 returns every field the backend has for each row.
 
-- `actorio login --base-url URL [--label LABEL]` — start the device-code
-  login flow and store the issued token.
+- `actorio login [--label LABEL] [--base-url URL]` — start the device-code
+  login flow and store the issued token. Connects to `https://ai.actorio.com`
+  unless you pass `--base-url`.
   ```bash
-  actorio login --base-url https://ai.actorio.com --label laptop
+  actorio login --label laptop
   ```
 - `actorio logout` — delete the local config file.
   ```bash

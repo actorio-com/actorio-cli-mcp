@@ -1,7 +1,8 @@
+import pytest
 from unittest.mock import patch, MagicMock
 from typer.testing import CliRunner
 from actorio_cli.main import app
-from actorio_cli.config import Config
+from actorio_cli.config import Config, load_config, save_config
 
 runner = CliRunner()
 
@@ -30,6 +31,33 @@ def test_login_happy_path(mock_save, mock_client_cls, mock_browser, isolated_con
     saved: Config = mock_save.call_args.args[0]
     assert saved.token == "act_new"
     assert saved.token_label == "laptop"
+
+
+@patch("actorio_cli.commands.auth.webbrowser.open")
+@patch("actorio_cli.commands.auth.Client")
+def test_login_defaults_to_production(mock_client_cls, mock_browser, isolated_config_path):
+    mock_client_cls.return_value.device_start.return_value = {
+        "device_code": "dc", "user_code": "UC", "verification_url": "https://x", "interval": 0,
+    }
+    mock_client_cls.return_value.device_poll.return_value = {"token": "act_new"}
+    result = runner.invoke(app, ["login"])
+    assert result.exit_code == 0, result.output
+    assert mock_client_cls.call_args.kwargs["base_url"] == "https://ai.actorio.com"
+    assert load_config().base_url == "https://ai.actorio.com"
+
+
+@pytest.mark.parametrize("url,command,warned", [
+    ("https://clitest.actorio.com", "usage", True),
+    ("https://clitest.actorio.com", "logout", False),
+    ("https://ai.actorio.com", "usage", False),
+])
+@patch("actorio_cli.commands.usage.Client")
+def test_saved_test_site_login_is_pointed_out(mock_client_cls, isolated_config_path, url, command, warned):
+    mock_client_cls.return_value.usage.return_value = {}
+    save_config(Config(base_url=url, token="act_t", token_label="laptop"))
+    result = runner.invoke(app, [command])
+    assert ("Run `actorio login` to switch" in result.stderr) is warned
+    assert "test site" not in result.stdout
 
 
 def test_whoami_not_logged_in(isolated_config_path):
