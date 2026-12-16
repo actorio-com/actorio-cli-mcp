@@ -6,8 +6,8 @@ capabilities.
 
 > **Using claude.ai, the Claude Desktop app or Cowork?** You don't need any of
 > this. Add the hosted remote connector instead: **Settings → Connectors → Add
-> custom connector**, URL `https://clitest.actorio.com/mcp` (temporary test
-> instance), then sign in to Actorio when prompted. See the
+> custom connector**, URL `https://ai.actorio.com/mcp`,
+> then sign in to Actorio when prompted. See the
 > [README](README.md#connect-to-claude-claudeai-claude-desktop-cowork) for details.
 
 ## Prerequisites
@@ -37,19 +37,19 @@ actorio --help
 ## 2. Authenticate
 
 Log in once per machine using the device-code flow. You'll need the base URL
-of the Actorio API instance (your admin will provide this):
+of the Actorio API instance (`https://ai.actorio.com`):
 
-> **Note:** `clitest.actorio.com` is a temporary test instance — the base URL
-> will move to the production API (`api.actorio.com`) in the future.
+> **Logged in to the old test address before December 2026?** Log in again with
+> the URL below. Your account, credits and usage are the same.
 
 ```bash
-actorio login --base-url https://clitest.actorio.com
+actorio login --base-url https://ai.actorio.com
 ```
 
 The CLI prints a short user code and a verification URL:
 
 ```
-Open https://clitest.actorio.com/cli/v1/auth/cli/authorize and enter code XXXX-XXXX
+Open https://ai.actorio.com/cli/v1/auth/cli/authorize and enter code XXXX-XXXX
 Waiting for approval…
 ```
 
