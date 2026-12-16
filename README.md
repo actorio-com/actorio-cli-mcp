@@ -172,6 +172,13 @@ Actorio account, or by removing the connector in Claude.
 The remote connector bills against your own Actorio plan and credits. It
 needs no `actorio login`.
 
+Search results open as an interactive sheet inside the chat, with up to 2,500
+products. Each new search costs 1 credit, charged automatically. Searches with
+no matches are free, and so is repeating a search within 24 hours. Sorting,
+filtering, follow-up questions and CSV/Excel downloads are always free. Remote
+tools: `search_products`, `search_favorites`, `search_amazon`, `query_sheet`,
+`download_sheet`, `get_usage`.
+
 ## Local MCP server (Claude Code, Claude Desktop config, other agents)
 
 To run the server locally over stdio, log in with `actorio login` first and
@@ -202,7 +209,7 @@ apps don't inherit your shell `PATH`, so use the absolute path from
 Restart Claude Desktop after editing the file. For Cowork, use the remote
 connector described above.
 
-The MCP server exposes these tools, each mirroring the parameters of the
+The local MCP server exposes these tools, each mirroring the parameters of the
 matching CLI command (including all advanced filters):
 
 - `search_products`

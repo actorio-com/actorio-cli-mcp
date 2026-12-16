@@ -4,18 +4,20 @@ from typing import Any
 
 from pydantic import AnyUrl
 
+from anyio import to_thread
 from mcp.server import Server
+from mcp.server.lowlevel.helper_types import ReadResourceContents
 from mcp.types import (
-    BlobResourceContents,
-    EmbeddedResource,
+    CallToolResult,
     Icon,
+    Resource,
     ResourceLink,
     TextContent,
-    TextResourceContents,
     Tool,
     ToolAnnotations,
 )
 
+from actorio_cli import sheets
 from actorio_cli.client import Client, ApiError
 from actorio_cli.commands._filters import build_params
 from actorio_cli.config import load_config
@@ -166,59 +168,47 @@ _BUY_PROP = {
     },
 }
 
-def _export_format_prop(free_search: bool) -> dict:
-    """The export_format parameter. Over HTTP transport the search itself
-    is free and the quote is the thing the format affects; over stdio the
-    search costs 1 credit and the export is priced by tier — descriptions
-    must match whichever flow the transport actually runs."""
-    quote_text = (
-        "Format to quote the downloadable file in: 'csv' (default) or "
-        "'xlsx'. Only affects the quote — searching is free either way."
-        if free_search
-        else "Format for the downloadable file: 'csv' (default) or 'xlsx'. "
-        "The search itself costs 1 credit; the export costs extra credits "
-        "tiered by row count."
-    )
-    return {
-        "export_format": {
-            "type": "string",
-            "enum": ["csv", "xlsx"],
-            "description": quote_text,
-        },
-    }
+_EXPORT_FORMAT_PROP = {
+    "export_format": {
+        "type": "string",
+        "enum": ["csv", "xlsx"],
+        "description": (
+            "Format for the downloadable file: 'csv' (default) or 'xlsx'. "
+            "The search itself costs 1 credit; the file costs 1 more."
+        ),
+    },
+}
 
 
-# Transport-dependent notes appended to the search-tool descriptions.
-# The free aggregate+quote flow only exists over HTTP (see _tool_handler);
-# over stdio every search is a paid, full-row search — describing it as
-# free would make AI agents mis-plan the user's credit spend.
+# The search flow depends on the transport. Over HTTP a search opens a sheet
+# (see sheets.py); over stdio it returns a page of rows, and export_format
+# returns a file. Descriptions must match, or agents mis-plan credit spend.
 
-_FREE_SEARCH_NOTE_HTTP = (
-    "This search is FREE and returns no identifiable products: aggregate "
-    "figures over all matches, anonymised sample numbers, and a quote saying "
-    "how many rows the full list has and what it costs in credits. Report the "
-    "summary, then ASK the user whether they want the full list at the quoted "
-    "price. If they agree, GIVE THE USER the purchase_url link from the "
-    "response — they click it to buy in their browser. Do not call a tool to "
-    "charge credits. Never compose a download URL yourself."
-)
-
-_FREE_SEARCH_NOTE_STDIO = (
+_SEARCH_NOTE_STDIO = (
     "This search costs 1 credit and returns full product rows (up to "
     "`limit`, default 20; large pages may be truncated by the host). The "
     "response includes _meta.credits (cost of this call, remaining balance, "
     "reset date) — report the user's remaining balance along with the "
     "results. For the complete match set as a spreadsheet, call again with "
-    "the same filters plus export_format='csv' (costs extra credits, tiered "
-    "by row count)."
+    "the same filters plus export_format='csv' (costs 1 more credit)."
 )
 
 
-def _build_tools(free_search: bool) -> list[Tool]:
-    search_note = _FREE_SEARCH_NOTE_HTTP if free_search else _FREE_SEARCH_NOTE_STDIO
-    export_format_prop = _export_format_prop(free_search)
+def _build_tools(http: bool) -> list[Tool]:
+    """Tools for the transport in use. Over HTTP, searches open a sheet and
+    query_sheet/download_sheet read it. export_results and buy_quote_id are
+    no longer offered there, though _tool_handler still honours them for
+    hosts holding an older tool list."""
+    if http:
+        search_note = sheets.SEARCH_NOTE
+        extra_props = sheets.REFRESH_PROP
+        meta = {"_meta": sheets.view_meta()}
+    else:
+        search_note = _SEARCH_NOTE_STDIO
+        extra_props = {**_EXPORT_FORMAT_PROP, **_BUY_PROP, **_PAGINATION_PROPS}
+        meta = {}
 
-    return [
+    tools = [
         Tool(
             name="search_products",
             description=(
@@ -228,9 +218,10 @@ def _build_tools(free_search: bool) -> list[Tool]:
             ),
             inputSchema={
                 "type": "object",
-                "properties": {**_PRODUCTS_FILTER_PROPS, **export_format_prop, **_BUY_PROP, **_PAGINATION_PROPS},
+                "properties": {**_PRODUCTS_FILTER_PROPS, **extra_props},
             },
             annotations=ToolAnnotations(readOnlyHint=True),
+            **meta,
         ),
         Tool(
             name="search_favorites",
@@ -240,23 +231,24 @@ def _build_tools(free_search: bool) -> list[Tool]:
             ),
             inputSchema={
                 "type": "object",
-                "properties": {**_PRODUCTS_FILTER_PROPS, **export_format_prop, **_BUY_PROP, **_PAGINATION_PROPS},
+                "properties": {**_PRODUCTS_FILTER_PROPS, **extra_props},
             },
             annotations=ToolAnnotations(readOnlyHint=True),
+            **meta,
         ),
         Tool(
             name="search_amazon",
             description=(
                 "Amazon Flip search: Amazon-to-Amazon EU arbitrage (buy on one "
                 "marketplace, sell on another) with fees, buybox and profit data. "
-                "Pass export_format='csv' to get a downloadable file alongside "
-                "the summary. " + _CREDITS_NOTE
+                + search_note
             ),
             inputSchema={
                 "type": "object",
-                "properties": {**_AMAZON_FILTER_PROPS, **export_format_prop, **_BUY_PROP, **_PAGINATION_PROPS},
+                "properties": {**_AMAZON_FILTER_PROPS, **extra_props},
             },
             annotations=ToolAnnotations(readOnlyHint=True),
+            **meta,
         ),
         Tool(
             name="export_results",
@@ -299,11 +291,16 @@ def _build_tools(free_search: bool) -> list[Tool]:
             annotations=ToolAnnotations(readOnlyHint=True),
         ),
     ]
+    if http:
+        tools = [t for t in tools if t.name != "export_results"] + sheets.build_tools()
+    return tools
 
 
 # Module-level stdio variant, kept for imports/tests; `list_tools` builds
 # the transport-correct list at request time.
-TOOLS: list[Tool] = _build_tools(free_search=False)
+TOOLS: list[Tool] = _build_tools(http=False)
+
+_SHEET_TOOLS = {"query_sheet", "download_sheet", "sheet_page"}
 
 _KIND_BY_TOOL = {
     "search_products": "products",
@@ -394,7 +391,9 @@ async def _redeem_quote(client, quote_id: str) -> list:
 
 
 
-async def _tool_handler(name: str, arguments: dict[str, Any]) -> list[TextContent]:
+async def _tool_handler(
+    name: str, arguments: dict[str, Any]
+) -> list[TextContent] | CallToolResult:
     if PUBLIC_BASE_URL:
         # HTTP transport: the caller authenticated via OAuth (see
         # oauth_provider.py); use *their* token, not a shared local one.
@@ -417,6 +416,9 @@ async def _tool_handler(name: str, arguments: dict[str, Any]) -> list[TextConten
             return [TextContent(type="text", text="Error: quote_id is required. Run a search first to get one.")]
         return await _redeem_quote(client, str(quote_id))
 
+    if PUBLIC_BASE_URL and name in _SHEET_TOOLS:
+        return await _sheet_tool(client, name, arguments)
+
     if name == "get_usage":
         try:
             data = client.usage()
@@ -434,11 +436,25 @@ async def _tool_handler(name: str, arguments: dict[str, Any]) -> list[TextConten
     # Buying the rows is a parameter on the search tool, not a separate tool.
     # It was a separate tool briefly; ChatGPT never exposed it to the model,
     # which then invented plausible download URLs rather than admitting it
-    # could not call it. A parameter on a tool the client already has cannot
-    # go missing, and needs no connector refresh to appear.
+    # could not call it. Kept for hosts holding that older tool list.
     buy_quote_id = args.pop("buy_quote_id", None)
     if buy_quote_id:
         return await _redeem_quote(client, str(buy_quote_id))
+
+    if PUBLIC_BASE_URL:
+        # Older tool lists still send paging and format; a sheet has every
+        # row, so they mean nothing here.
+        for key in ("limit", "offset", "export_format"):
+            args.pop(key, None)
+        refresh = args.pop("refresh", None) is True
+        params = _to_query_params(args)
+        try:
+            data = await to_thread.run_sync(
+                lambda: client.open_sheet(kind, params, refresh=refresh)
+            )
+        except ApiError as e:
+            return _error_result(_error_text(e))
+        return sheets.open_result(kind, data, client.last_credits)
 
     # Pull out pagination + export_format before query-param conversion
     raw_limit = args.pop("limit", None)
@@ -447,53 +463,9 @@ async def _tool_handler(name: str, arguments: dict[str, Any]) -> list[TextConten
     export_format = args.pop("export_format", None)
     params = _to_query_params(args)
 
-    # Default path over HTTP transport: a free search that describes the
-    # whole match set and quotes what the rows would cost. Nothing is
-    # charged and no file is rendered until the user says yes — searching
-    # tells you how many and how much, buying gets you the data.
-    if PUBLIC_BASE_URL and not offset:
-        try:
-            data = client.mcp_search(
-                kind, params, export_format=(export_format or "csv")
-            )
-        except ApiError as e:
-            return [TextContent(type="text", text=_error_text(e))]
-        out = {}
-        if client.last_credits:
-            out["_meta"] = {"credits": client.last_credits}
-        summary = data.get("summary") or {}
-        quote = data.get("quote")
-        total = summary.get("total") or 0
-        if quote:
-            out["_hint"] = (
-                f"{total} products matched. This search was FREE. Tell the user "
-                f"the summary figures, then ask whether they want the full list "
-                f"of {quote['rows']} rows for {quote['credits']} credits. If they "
-                f"agree, give them this link to click in their browser: "
-                f"{quote.get('purchase_url', '')} "
-                f"Do NOT call a tool to buy — a human clicks a button on that "
-                f"page to spend credits. Never compose a download URL yourself; "
-                f"the page gives them the real one. `teaser` is anonymised sample "
-                f"figures, not products you can name."
-            )
-        else:
-            out["_hint"] = (
-                f"No products matched, so there is nothing to buy. This search "
-                f"was free. Suggest loosening the filters."
-            )
-        out["free"] = True
-        out["summary"] = summary
-        if quote:
-            out["quote"] = quote
-        out["teaser"] = data.get("teaser", [])
-        return [TextContent(type="text", text=json.dumps(out, default=str))]
-
     # stdio transport with export_format: unchanged behaviour for local
     # callers (Claude Code, Codex), which hold their own token and get the
-    # file directly rather than going through the quote flow. The free
-    # search + quote shape above is specific to remote hosts, where the
-    # person paying is on the other end of a conversation and has to be
-    # asked before their credits are spent.
+    # file directly rather than opening a sheet in the chat.
     if export_format:
         try:
             data = client.export_link(kind, params, export_format=export_format)
@@ -549,6 +521,53 @@ async def _tool_handler(name: str, arguments: dict[str, Any]) -> list[TextConten
     return [TextContent(type="text", text=json.dumps(out, default=str))]
 
 
+def _register_sheet_view(server: Server) -> None:
+    @server.list_resources()
+    async def _resources() -> list[Resource]:
+        return [
+            Resource(
+                uri=AnyUrl(sheets.VIEW_URI),
+                name="Actorio sheet",
+                description="Interactive table for search results",
+                mimeType=sheets.VIEW_MIME,
+                _meta=sheets.resource_meta(PUBLIC_BASE_URL),
+            )
+        ]
+
+    @server.read_resource()
+    async def _read(uri: AnyUrl) -> list[ReadResourceContents]:
+        if not str(uri).startswith(sheets.VIEW_URI_PREFIX):
+            raise ValueError(f"Unknown resource: {uri}")
+        return [
+            ReadResourceContents(
+                content=sheets.VIEW_HTML,
+                mime_type=sheets.VIEW_MIME,
+                meta=sheets.resource_meta(PUBLIC_BASE_URL),
+            )
+        ]
+
+
+async def _sheet_tool(client, name: str, arguments: dict) -> CallToolResult:
+    args = dict(arguments or {})
+    sheet_id = str(args.pop("sheet_id", "") or "")
+    if not sheet_id:
+        return _error_result("Error: sheet_id is required. Run a search first to get one.")
+    try:
+        if name == "download_sheet":
+            data = await to_thread.run_sync(
+                lambda: client.download_sheet(sheet_id, export_format=args.get("format") or "csv")
+            )
+            return sheets.download_result(data, PUBLIC_BASE_URL)
+        data = await to_thread.run_sync(lambda: client.query_sheet(sheet_id, args))
+        return sheets.page_result(data)
+    except ApiError as e:
+        return _error_result(_error_text(e))
+
+
+def _error_result(text: str) -> CallToolResult:
+    return CallToolResult(content=[TextContent(type="text", text=text)], isError=True)
+
+
 def make_server() -> Server:
     server = Server(
         "actorio",
@@ -565,15 +584,14 @@ def make_server() -> Server:
 
     @server.list_tools()
     async def _list() -> list[Tool]:
-        # Tool descriptions are transport-dependent: the free aggregate+quote
-        # flow only exists over HTTP (PUBLIC_BASE_URL set); stdio searches
-        # cost 1 credit and return full rows. Agents plan credit spend from
-        # these descriptions, so they must match the transport they run on.
-        return _build_tools(free_search=PUBLIC_BASE_URL is not None)
+        return _build_tools(http=PUBLIC_BASE_URL is not None)
 
     @server.call_tool()
-    async def _call(name: str, arguments: dict[str, Any]) -> list[TextContent]:
+    async def _call(name: str, arguments: dict[str, Any]) -> list[TextContent] | CallToolResult:
         return await _tool_handler(name, arguments)
+
+    if PUBLIC_BASE_URL is not None:
+        _register_sheet_view(server)
 
     return server
 
@@ -626,7 +644,11 @@ async def _handle_export_download(request):
     return Response(
         content,
         media_type=content_type,
-        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+        headers={
+            "Content-Disposition": f'attachment; filename="{filename}"',
+            # Fetched by the sheet view from the host's sandboxed iframe.
+            "Access-Control-Allow-Origin": "*",
+        },
     )
 
 
