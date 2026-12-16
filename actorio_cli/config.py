@@ -3,6 +3,10 @@ import os
 from dataclasses import dataclass, asdict
 from pathlib import Path
 
+DEFAULT_BASE_URL = "https://ai.actorio.com"
+# Served everyone until 2026-12-16; now only for testing.
+TEST_HOST = "clitest.actorio.com"
+
 DEFAULT_PATH = Path.home() / ".actorio" / "config.json"
 
 

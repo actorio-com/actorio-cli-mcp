@@ -36,14 +36,13 @@ actorio --help
 
 ## 2. Authenticate
 
-Log in once per machine using the device-code flow. You'll need the base URL
-of the Actorio API instance (`https://ai.actorio.com`):
+Log in once per machine using the device-code flow:
 
-> **Logged in to the old test address before December 2026?** Log in again with
-> the URL below. Your account, credits and usage are the same.
+> **Logged in to the old test address before December 2026?** Upgrade
+> (`pipx upgrade actorio-cli`), then log in again. Your account, credits and usage are the same.
 
 ```bash
-actorio login --base-url https://ai.actorio.com
+actorio login
 ```
 
 The CLI prints a short user code and a verification URL:
@@ -256,7 +255,8 @@ pipx ensurepath
 Then restart your shell.
 
 **`actorio login` fails with "Could not resolve host"**
-Check the `--base-url` value with your admin. If you're on a VPN or behind a
+Run `actorio whoami` to see the address you logged in to; `actorio login`
+uses `https://ai.actorio.com`. If you're on a VPN or behind a
 corporate proxy, set `HTTPS_PROXY` / `HTTP_PROXY`.
 
 **Claude Desktop says the server failed to start, but `actorio mcp` works in a terminal**
