@@ -43,6 +43,7 @@ def _version_check_hook(
         # bare `actorio` — same behavior as no_args_is_help
         typer.echo(ctx.get_help())
         raise typer.Exit()
+    auth.warn_if_on_test_site(ctx.invoked_subcommand)
     return version_check.start_version_check(ctx.invoked_subcommand)
 
 @app.command("mcp")

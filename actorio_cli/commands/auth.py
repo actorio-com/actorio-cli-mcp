@@ -1,10 +1,11 @@
 import socket
 import time
 import webbrowser
+from urllib.parse import urlsplit
 import httpx
 import typer
 from actorio_cli.client import Client, ApiError
-from actorio_cli.config import Config, load_config, save_config
+from actorio_cli.config import DEFAULT_BASE_URL, TEST_HOST, Config, load_config, save_config
 import actorio_cli.config as cfg_module
 
 # Search kinds the CLI has commands for. The server may report others (e.g.
@@ -12,10 +13,28 @@ import actorio_cli.config as cfg_module
 CLI_SEARCH_KINDS = ("products", "favorites", "amazon")
 
 
+
+def warn_if_on_test_site(subcommand: str | None) -> None:
+    """Upgrading doesn't move a saved login off the old address, so say so.
+    Goes to stderr: --json output must stay clean."""
+    if subcommand in ("login", "logout", "mcp"):
+        return
+    try:
+        cfg = load_config()
+    except Exception:
+        return  # the command itself reports a broken config file
+    if cfg and urlsplit(cfg.base_url).hostname == TEST_HOST:
+        typer.echo(
+            f"Note: you're logged in to Actorio's test site ({TEST_HOST}). "
+            "Run `actorio login` to switch. Your account and credits are the same.",
+            err=True,
+        )
+
+
 def login(
     base_url: str = typer.Option(
-        ..., "--base-url",
-        help="Actorio API base URL, e.g. https://ai.actorio.com",
+        DEFAULT_BASE_URL, "--base-url",
+        help="Actorio API address. Only needed for testing.",
     ),
     label: str = typer.Option(None, "--label", help="Token label; defaults to hostname"),
 ):
