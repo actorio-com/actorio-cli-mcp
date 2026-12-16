@@ -15,8 +15,7 @@ CLI_SEARCH_KINDS = ("products", "favorites", "amazon")
 def login(
     base_url: str = typer.Option(
         ..., "--base-url",
-        help="Actorio API base URL, e.g. https://clitest.actorio.com "
-             "(temporary test instance — will move to api.actorio.com)",
+        help="Actorio API base URL, e.g. https://ai.actorio.com",
     ),
     label: str = typer.Option(None, "--label", help="Token label; defaults to hostname"),
 ):

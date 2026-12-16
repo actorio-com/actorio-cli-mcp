@@ -41,13 +41,13 @@ installed version.
 
 ## Authentication
 
-> **Note:** `clitest.actorio.com` is a temporary test instance — the base URL
-> will move to the production API (`api.actorio.com`) in the future.
+> **Logged in to the old test address before December 2026?** Log in again with the URL below. Your
+> account, credits and usage are the same.
 
 Log in once per machine using the device-code flow:
 
 ```bash
-actorio login --base-url https://clitest.actorio.com
+actorio login --base-url https://ai.actorio.com
 ```
 ```
 
@@ -75,7 +75,7 @@ returns every field the backend has for each row.
 - `actorio login --base-url URL [--label LABEL]` — start the device-code
   login flow and store the issued token.
   ```bash
-  actorio login --base-url https://clitest.actorio.com --label laptop
+  actorio login --base-url https://ai.actorio.com --label laptop
   ```
 - `actorio logout` — delete the local config file.
   ```bash
@@ -146,8 +146,8 @@ JSON output includes both `results` and `pagination` (with `total`, `page`,
 
 ## Connect to Claude (claude.ai, Claude Desktop, Cowork)
 
-> **Note:** `clitest.actorio.com` is a temporary test instance — the connector
-> URL will move to the production API in the future.
+> **Connected to the old test address before December 2026?** Remove that
+> connector and add the URL below. Your account and credits are the same.
 
 The easiest way to use Actorio from Claude is the hosted remote connector. You
 don't need to install anything, and it works in claude.ai, the Claude Desktop
@@ -156,7 +156,7 @@ app, **Cowork** and the mobile apps:
 1. In Claude, open **Settings → Connectors** and choose **Add custom connector**.
 2. Name it `Actorio` and set the URL to:
    ```
-   https://clitest.actorio.com/mcp
+   https://ai.actorio.com/mcp
    ```
    Leave the OAuth Client ID/Secret fields under *Advanced settings* empty.
    Claude registers itself automatically.
