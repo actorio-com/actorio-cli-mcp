@@ -1,0 +1,494 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Actorio sheet</title>
+<style>
+/* Every colour comes from the host when it offers one, so the sheet looks
+   native in each app. The fallbacks cover hosts that send none. */
+:root {
+  color-scheme: light dark;
+  --bg: var(--color-background-primary, light-dark(#fff, #212121));
+  --bg-soft: var(--color-background-secondary, light-dark(#f5f5f4, #2c2c2b));
+  --text: var(--color-text-primary, light-dark(#1b1b1a, #f2f2f0));
+  --muted: var(--color-text-secondary, light-dark(#62625e, #b3b3ad));
+  --line: var(--color-border-tertiary, light-dark(#e3e3df, #3d3d3b));
+  --line-strong: var(--color-border-secondary, light-dark(#c9c9c4, #565653));
+  --ring: var(--color-ring-primary, light-dark(#2563eb, #7aa7ff));
+  --link: var(--color-text-info, light-dark(#1d4ed8, #8ab4ff));
+  --error: var(--color-text-danger, light-dark(#b42318, #ff9b90));
+  --radius: var(--border-radius-md, 8px);
+  --small: var(--font-text-xs-size, 12px);
+}
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body {
+  margin: 0; padding: 12px; background: var(--bg); color: var(--text);
+  font: 13px/1.45 var(--font-sans, system-ui, -apple-system, "Segoe UI", sans-serif);
+}
+:root[data-mode="fullscreen"] body { height: 100vh; }
+#app { display: flex; flex-direction: column; gap: 10px; height: 100%; min-width: 0; }
+
+header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; }
+h1 { margin: 0; font-size: 15px; font-weight: var(--font-weight-semibold, 600); }
+#meta { color: var(--muted); font-size: var(--small); }
+
+#sheet { display: contents; }
+.bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+button, input, select {
+  font: inherit; color: inherit; background: var(--bg); min-height: 32px;
+  border: 1px solid var(--line-strong); border-radius: var(--radius); padding: 4px 10px;
+}
+button { cursor: pointer; }
+button:hover:not(:disabled) { background: var(--bg-soft); }
+button:disabled { opacity: .5; cursor: default; }
+:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
+#search { flex: 1 1 160px; min-width: 0; }
+.push { margin-left: auto; }
+
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { min-height: 26px; padding: 2px 8px; background: var(--bg-soft); border-color: var(--line); font-size: var(--small); }
+.panel { border: 1px solid var(--line); border-radius: var(--radius); padding: 10px; }
+#filter-form input, #filter-form select { max-width: 190px; }
+#columns-panel { max-height: 190px; overflow: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 0 12px; }
+#columns-panel label { display: flex; gap: 6px; align-items: center; padding: 3px 0; }
+#columns-panel input { min-height: 0; margin: 0; }
+
+.grid { overflow: auto; max-height: 420px; border: 1px solid var(--line); border-radius: var(--radius); }
+:root[data-mode="fullscreen"] .grid { max-height: none; flex: 1; min-height: 120px; }
+.grid[aria-busy="true"] table { opacity: .55; }
+table { border-collapse: separate; border-spacing: 0; width: 100%; }
+th, td { text-align: left; padding: 0 10px; height: 34px; white-space: nowrap; border-bottom: 1px solid var(--line); }
+tbody tr:last-child td { border-bottom: 0; }
+td { max-width: 300px; overflow: hidden; text-overflow: ellipsis; }
+/* The first column stays put, so a row keeps its name while scrolling right. */
+th:first-child, td:first-child { position: sticky; left: 0; max-width: min(260px, 45vw); border-right: 1px solid var(--line); }
+td:first-child { background: var(--bg); }
+th { position: sticky; top: 0; z-index: 1; background: var(--bg-soft); padding: 0; }
+th:first-child { z-index: 2; }
+th button {
+  width: 100%; min-height: 34px; border: 0; border-radius: 0; background: none; text-align: inherit;
+  padding: 0 10px; font-weight: var(--font-weight-medium, 500); font-size: var(--small); white-space: nowrap;
+}
+th button:focus-visible, td a:focus-visible { outline-offset: -2px; }
+.num { text-align: right; font-variant-numeric: tabular-nums; }
+a { color: var(--link); }
+.none { color: var(--muted); }
+#empty { padding: 28px 16px; text-align: center; color: var(--muted); }
+#status { color: var(--muted); font-size: var(--small); }
+#error { color: var(--error); }
+dl { display: flex; flex-wrap: wrap; gap: 10px 28px; margin: 0; }
+dt { color: var(--muted); font-size: var(--small); }
+dd { margin: 0; font-size: 16px; font-variant-numeric: tabular-nums; }
+</style>
+</head>
+<body>
+<main id="app">
+  <header><h1 id="title">Opening sheet…</h1><span id="meta"></span></header>
+  <div id="error" role="alert" hidden></div>
+
+  <section id="notice" hidden>
+    <dl id="totals"></dl>
+    <p id="notice-text"></p>
+    <button id="buy" type="button" hidden>Get more credits</button>
+  </section>
+
+  <section id="sheet" hidden>
+    <div class="bar">
+      <input id="search" type="search" placeholder="Search product names" aria-label="Search product names">
+      <button id="filter-toggle" type="button" aria-expanded="false" aria-controls="filter-form">Filter</button>
+      <button id="columns-toggle" type="button" aria-expanded="false" aria-controls="columns-panel">Columns</button>
+      <button id="expand" type="button" hidden>Full screen</button>
+    </div>
+    <div id="filter-form" class="panel bar" role="group" aria-label="Add a filter" hidden>
+      <select id="f-column" aria-label="Column"></select>
+      <select id="f-op" aria-label="Condition"></select>
+      <input id="f-value" aria-label="Value" placeholder="Value" autocomplete="off">
+      <button id="f-add" type="button">Add filter</button>
+    </div>
+    <div id="columns-panel" class="panel" role="group" aria-label="Columns shown" hidden></div>
+    <div id="chips" class="chips" hidden></div>
+    <div class="grid" id="grid" tabindex="0" role="region" aria-label="Products">
+      <table><thead><tr id="head"></tr></thead><tbody id="body"></tbody></table>
+      <div id="empty" hidden>No products match these filters.</div>
+    </div>
+    <div class="bar">
+      <button id="prev" type="button">Previous</button>
+      <button id="next" type="button">Next</button>
+      <span id="status" role="status"></span>
+      <button class="push" id="csv" type="button">Download CSV</button>
+      <button id="xlsx" type="button">Download Excel</button>
+    </div>
+  </section>
+</main>
+
+<script>
+(() => {
+"use strict";
+const PAGE = 100;
+const $ = (id) => document.getElementById(id);
+const el = (tag, props = {}, ...children) => {
+  const node = Object.assign(document.createElement(tag), props);
+  node.append(...children);
+  return node;
+};
+
+/* --- MCP Apps messaging: JSON-RPC over postMessage --------------------- */
+const pending = new Map();
+let nextId = 1, host = {}, context = {};
+
+const post = (message) => window.parent.postMessage({ jsonrpc: "2.0", ...message }, "*");
+const notify = (method, params = {}) => post({ method, params });
+const request = (method, params = {}) => new Promise((resolve, reject) => {
+  const id = nextId++;
+  pending.set(id, { resolve, reject });
+  post({ id, method, params });
+});
+
+window.addEventListener("message", (event) => {
+  const msg = event.data;
+  if (event.source !== window.parent || !msg || msg.jsonrpc !== "2.0") return;
+  if (msg.method === undefined) {
+    const call = pending.get(msg.id);
+    if (!call) return;
+    pending.delete(msg.id);
+    if (msg.error) call.reject(new Error(msg.error.message || "Request failed"));
+    else call.resolve(msg.result || {});
+    return;
+  }
+  if (msg.method === "ui/notifications/tool-result") start(msg.params || {});
+  else if (msg.method === "ui/notifications/tool-cancelled") fail("The search was cancelled.");
+  else if (msg.method === "ui/notifications/host-context-changed") applyContext(msg.params || {});
+  else if (msg.id !== undefined) {
+    if (msg.method === "ui/resource-teardown" || msg.method === "ping") post({ id: msg.id, result: {} });
+    else post({ id: msg.id, error: { code: -32601, message: "Method not found" } });
+  }
+});
+
+/* The same JSON arrives as structuredContent or as text, depending on the host. */
+function payload(result) {
+  const text = (result.content || []).find((c) => c.type === "text")?.text || "";
+  if (result.isError) throw new Error(text || "Something went wrong.");
+  if (result.structuredContent) return result.structuredContent;
+  try { return JSON.parse(text); } catch { throw new Error("Unexpected answer from Actorio."); }
+}
+const callTool = async (name, args) => payload(await request("tools/call", { name, arguments: args }));
+
+function applyContext(changes) {
+  context = { ...context, ...changes };
+  const root = document.documentElement;
+  if (context.theme) root.dataset.theme = context.theme;
+  root.dataset.mode = context.displayMode || "inline";
+  for (const [name, value] of Object.entries(context.styles?.variables || {})) {
+    if (name.startsWith("--") && value) root.style.setProperty(name, value);
+  }
+  $("expand").hidden = !(context.availableDisplayModes || []).includes("fullscreen");
+  $("expand").textContent = context.displayMode === "fullscreen" ? "Exit full screen" : "Full screen";
+}
+
+/* --- State -------------------------------------------------------------- */
+const state = { id: null, info: null, columns: [], shown: [], filters: [], search: "", sort: "", offset: 0, matched: 0 };
+let loadSeq = 0, credits = null, purchaseUrl = "";
+
+const OPS = {
+  number: [["gte", "at least"], ["lte", "at most"], ["eq", "is"], ["not_empty", "has a value"], ["is_empty", "is empty"]],
+  text: [["contains", "contains"], ["eq", "is"], ["ne", "is not"], ["not_empty", "has a value"], ["is_empty", "is empty"]],
+  boolean: [["eq", "is"]],
+};
+const NO_VALUE = new Set(["is_empty", "not_empty"]);
+const column = (name) => state.columns.find((c) => c.name === name);
+const locale = () => { try { return new Intl.NumberFormat(context.locale).resolvedOptions().locale; } catch { return undefined; } };
+const number = (value, options) => value.toLocaleString(locale(), options);
+const when = (iso) => new Date(iso).toLocaleString(locale(), { dateStyle: "medium", timeStyle: "short" });
+
+function fail(message) {
+  $("error").textContent = message;
+  $("error").hidden = !message;
+  if (message && !state.info) $("title").textContent = "Sheet not available";
+}
+
+/* --- Starting from the search result ------------------------------------ */
+async function start(result) {
+  let data;
+  try { data = payload(result); } catch (e) { return fail(e.message); }
+  credits = data.credits_remaining ?? data._meta?.credits?.remaining ?? null;
+  fail("");
+  if (!data.sheet_id) return showNotice(data);
+  Object.assign(state, { id: data.sheet_id, info: null, filters: [], search: "", sort: "", offset: 0 });
+  $("notice").hidden = true;
+  await load(true);
+}
+
+function showNotice(data) {
+  const summary = data.summary || {}, total = summary.total || 0;
+  $("sheet").hidden = true;
+  $("notice").hidden = false;
+  $("title").textContent = total ? `${number(total)} products found` : "No products found";
+  const figures = [
+    ["Average profit", summary.profit_per_unit_avg, 2], ["Best profit", summary.profit_per_unit_max, 2],
+    ["Average ROI", summary.roi_avg, 1, "%"], ["Suppliers", summary.suppliers, 0],
+  ].filter(([, value]) => total && typeof value === "number");
+  $("totals").replaceChildren(...figures.map(([label, value, digits, unit = ""]) =>
+    el("div", {}, el("dt", { textContent: label }),
+      el("dd", { textContent: number(value, { maximumFractionDigits: digits }) + unit }))));
+  $("notice-text").textContent = {
+    out_of_credits: "You have no credits left, so the sheet wasn't opened. Nothing was charged.",
+    upgrade_required: "Your Actorio plan doesn't include opening full results. Nothing was charged.",
+  }[data.reason] || "Try fewer or wider filters. This search was free.";
+  purchaseUrl = data.purchase_url || "";
+  $("buy").hidden = !(data.reason === "out_of_credits" && purchaseUrl);
+}
+
+/* --- Loading rows ------------------------------------------------------- */
+async function load(first = false) {
+  const seq = ++loadSeq;
+  $("grid").setAttribute("aria-busy", "true");
+  const filters = [...state.filters];
+  if (state.search) filters.push({ column: "title", op: "contains", value: state.search });
+  const args = { sheet_id: state.id, filters, limit: PAGE, offset: state.offset };
+  if (state.sort) args.sort = state.sort;
+  if (first) args.describe = true;
+  else args.columns = state.shown;
+  try {
+    const data = await callTool("sheet_page", args);
+    if (seq !== loadSeq) return;               // a newer request replaced this one
+    if (first) {
+      state.info = data.sheet;
+      state.columns = data.sheet.columns;
+      state.shown = state.columns.filter((c) => c.default).map((c) => c.name);
+      setUp();
+    }
+    state.matched = data.matched;
+    fail("");
+    render(data.rows, data.has_more);
+    if (!first) shareView();
+  } catch (e) {
+    if (seq === loadSeq) fail(e.message);
+  } finally {
+    if (seq === loadSeq) $("grid").removeAttribute("aria-busy");
+  }
+}
+const reload = () => { state.offset = 0; return load(); };
+
+function setUp() {
+  const info = state.info;
+  $("sheet").hidden = false;
+  $("title").textContent = info.truncated
+    ? `First ${number(info.rows)} of ${number(info.total_matches)} products`
+    : `${number(info.rows)} product${info.rows === 1 ? "" : "s"}`;
+  const meta = [`Prices from ${when(info.created_at)}`];
+  if (typeof credits === "number") meta.push(`${number(credits)} credits left`);
+  $("meta").textContent = meta.join(" · ");
+  $("f-column").replaceChildren(...state.columns.map((c) => el("option", { value: c.name, textContent: c.label })));
+  $("f-column").value = "max_roi";
+  $("search").value = "";
+  syncOps();
+  $("columns-panel").replaceChildren(...state.columns.map((c) => {
+    const box = el("input", { type: "checkbox", checked: c.default });
+    box.addEventListener("change", () => {
+      const on = new Set(state.shown);
+      if (box.checked) on.add(c.name); else on.delete(c.name);
+      if (!on.size) { box.checked = true; return; }
+      state.shown = state.columns.map((x) => x.name).filter((n) => on.has(n));
+      load();
+    });
+    return el("label", {}, box, c.label);
+  }));
+}
+
+/* --- Rendering ---------------------------------------------------------- */
+const figure = (col, value) => number(value, {
+  minimumFractionDigits: /price|profit/.test(col.name) ? 2 : 0, maximumFractionDigits: 2,
+});
+
+function cell(col, value) {
+  const td = el("td", { className: col.type === "number" ? "num" : "" });
+  if (value === undefined || value === null) {
+    td.append(el("span", { className: "none", textContent: "–" }));
+  } else if (col.type === "number") {
+    td.textContent = figure(col, value);
+  } else if (col.type === "boolean") {
+    td.textContent = value ? "Yes" : "No";
+  } else if (/^https?:\/\//i.test(value)) {
+    const link = el("a", { href: value, textContent: "Open", title: value });
+    link.addEventListener("click", (e) => { e.preventDefault(); openLink(value); });
+    td.append(link);
+  } else {
+    const text = col.name === "last_update" ? when(value) : String(value);
+    td.textContent = text;
+    td.title = text;
+  }
+  return td;
+}
+
+function render(rows, hasMore) {
+  const cols = state.shown.map(column);
+  const sorted = state.sort.replace(/^-/, "");
+  const focused = document.activeElement?.dataset?.sort;
+  $("head").replaceChildren(...cols.map((c) => {
+    const active = c.name === sorted, down = state.sort.startsWith("-");
+    const button = el("button", { type: "button", textContent: c.label + (active ? (down ? " ↓" : " ↑") : "") });
+    button.dataset.sort = c.name;
+    button.addEventListener("click", () => {
+      // Numbers start highest first, text starts A to Z; a second click flips.
+      const initial = c.type === "number" ? `-${c.name}` : c.name;
+      state.sort = !active ? initial : (down ? c.name : `-${c.name}`);
+      reload();
+    });
+    const th = el("th", { scope: "col", className: c.type === "number" ? "num" : "" }, button);
+    if (active) th.setAttribute("aria-sort", down ? "descending" : "ascending");
+    return th;
+  }));
+  if (focused) $("head").querySelector(`[data-sort="${CSS.escape(focused)}"]`)?.focus();
+  $("body").replaceChildren(...rows.map((row) => el("tr", {}, ...cols.map((c) => cell(c, row[c.name])))));
+  $("empty").hidden = rows.length > 0;
+  $("grid").scrollTop = 0;
+  $("prev").disabled = state.offset === 0;
+  $("next").disabled = !hasMore;
+  $("status").textContent = rows.length
+    ? `${number(state.offset + 1)}–${number(state.offset + rows.length)} of ${number(state.matched)}` : "";
+  $("chips").hidden = !state.filters.length;
+  $("chips").replaceChildren(...state.filters.map((f, i) => {
+    const chip = el("button", { type: "button", className: "chip", textContent: `${describe(f)} ×` });
+    chip.setAttribute("aria-label", `Remove filter: ${describe(f)}`);
+    chip.addEventListener("click", () => { state.filters.splice(i, 1); reload(); });
+    return chip;
+  }));
+}
+
+function describe(f) {
+  const col = column(f.column);
+  const op = OPS[col.type].find(([value]) => value === f.op)[1];
+  return NO_VALUE.has(f.op) ? `${col.label} ${op}` : `${col.label} ${op} ${typeof f.value === "number" ? figure(col, f.value) : f.value}`;
+}
+
+/* Let the assistant know what is on screen, so "these" means these. */
+function shareView() {
+  if (!host.updateModelContext) return;
+  const parts = state.filters.map(describe);
+  if (state.search) parts.push(`Product contains ${state.search}`);
+  const text = `In the Actorio sheet ${state.id} the user is viewing ${state.matched} of ${state.info.rows} rows`
+    + (parts.length ? `, filtered by: ${parts.join("; ")}` : "") + (state.sort ? `, sorted by ${state.sort}` : "") + ".";
+  request("ui/update-model-context", { content: [{ type: "text", text }] }).catch(() => {});
+}
+
+/* --- Actions ------------------------------------------------------------ */
+async function openLink(url) {
+  try {
+    const result = await request("ui/open-link", { url });
+    if (result.isError) throw new Error();
+  } catch { fail("The link couldn't be opened from here."); }
+}
+
+const toBase64 = (blob) => new Promise((resolve, reject) => {
+  const reader = new FileReader();
+  reader.onload = () => resolve(reader.result.split(",", 2)[1]);
+  reader.onerror = () => reject(reader.error);
+  reader.readAsDataURL(blob);
+});
+
+async function download(format, button) {
+  button.disabled = true;
+  fail("");
+  try {
+    const file = await callTool("download_sheet", { sheet_id: state.id, format });
+    if (host.downloadFile) {
+      let resource;
+      try {
+        const response = await fetch(file.download_url);
+        if (!response.ok) throw new Error();
+        const mimeType = file.content_type.split(";")[0], uri = `file:///${file.filename}`;
+        resource = format === "csv"
+          ? { uri, mimeType, text: await response.text() }
+          : { uri, mimeType, blob: await toBase64(await response.blob()) };
+      } catch { resource = null; }             // the host blocked the fetch; link instead
+      if (resource) {
+        // isError also means the user closed the save dialog, so say nothing.
+        await request("ui/download-file", { contents: [{ type: "resource", resource }] });
+        return;
+      }
+    }
+    await openLink(file.download_url);
+  } catch (e) {
+    fail(e.message || "The download didn't work. Please try again.");
+  } finally { button.disabled = false; }
+}
+
+function syncOps() {
+  const type = column($("f-column").value).type;
+  $("f-op").replaceChildren(...OPS[type].map(([value, label]) => el("option", { value, textContent: label })));
+  $("f-value").value = type === "boolean" ? "true" : "";
+  $("f-value").inputMode = type === "number" ? "decimal" : "text";
+  syncValue();
+}
+const syncValue = () => { $("f-value").hidden = NO_VALUE.has($("f-op").value); };
+
+function toggle(button, panel) {
+  $(button).addEventListener("click", () => {
+    $(panel).hidden = !$(panel).hidden;
+    $(button).setAttribute("aria-expanded", String(!$(panel).hidden));
+  });
+}
+toggle("filter-toggle", "filter-form");
+toggle("columns-toggle", "columns-panel");
+$("f-column").addEventListener("change", syncOps);
+$("f-op").addEventListener("change", syncValue);
+/* Not a <form>: hosts may sandbox the view without allow-forms. */
+$("f-value").addEventListener("keydown", (e) => { if (e.key === "Enter") addFilter(); });
+$("f-add").addEventListener("click", addFilter);
+function addFilter() {
+  const name = $("f-column").value, op = $("f-op").value;
+  let value = $("f-value").value.trim();
+  if (!NO_VALUE.has(op)) {
+    if (!value) return $("f-value").focus();
+    if (column(name).type === "number") {
+      value = Number(value.replace(",", "."));
+      if (!Number.isFinite(value)) return fail("Enter a number for this filter.");
+    }
+  }
+  state.filters.push(NO_VALUE.has(op) ? { column: name, op } : { column: name, op, value });
+  $("f-value").value = "";
+  reload();
+}
+let typing;
+$("search").addEventListener("input", () => {
+  clearTimeout(typing);
+  typing = setTimeout(() => { state.search = $("search").value.trim(); reload(); }, 350);
+});
+$("prev").addEventListener("click", () => { state.offset = Math.max(0, state.offset - PAGE); load(); });
+$("next").addEventListener("click", () => { state.offset += PAGE; load(); });
+$("csv").addEventListener("click", (e) => download("csv", e.currentTarget));
+$("xlsx").addEventListener("click", (e) => download("xlsx", e.currentTarget));
+$("buy").addEventListener("click", () => openLink(purchaseUrl));
+$("expand").addEventListener("click", async () => {
+  const mode = context.displayMode === "fullscreen" ? "inline" : "fullscreen";
+  try { applyContext({ displayMode: (await request("ui/request-display-mode", { mode })).mode || mode }); } catch { /* host said no */ }
+});
+
+/* --- Connect ------------------------------------------------------------ */
+(async () => {
+  try {
+    const hello = await request("ui/initialize", {
+      protocolVersion: "2026-01-26",
+      appInfo: { name: "actorio-sheet", version: "1.0.0" },
+      appCapabilities: { availableDisplayModes: ["inline", "fullscreen"] },
+    });
+    host = hello.hostCapabilities || {};
+    applyContext(hello.hostContext || {});
+    notify("ui/notifications/initialized");
+    let height = 0;
+    new ResizeObserver(() => {
+      if (context.displayMode === "fullscreen") return;
+      const now = Math.ceil(document.body.getBoundingClientRect().height);
+      if (now !== height) notify("ui/notifications/size-changed", { height: (height = now) });
+    }).observe(document.body);
+  } catch { fail("This app couldn't connect to the sheet."); }
+})();
+})();
+</script>
+</body>
+</html>

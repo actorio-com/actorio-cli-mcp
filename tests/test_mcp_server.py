@@ -345,18 +345,6 @@ def test_stdio_tool_descriptions_say_search_costs_credit():
     assert "free either way" not in export_prop["description"]
 
 
-def test_http_tool_descriptions_say_search_is_free():
-    """Over HTTP the free aggregate+quote flow is real, so the description
-    keeps the free wording."""
-    from actorio_cli.mcp_server import _build_tools
-
-    tools = _build_tools(free_search=True)
-    products = next(t for t in tools if t.name == "search_products")
-    assert "FREE" in products.description
-    export_prop = products.inputSchema["properties"]["export_format"]
-    assert "free either way" in export_prop["description"]
-
-
 def test_exclude_flag_aliases_map_to_api_params():
     """exclude_* tool args map to the webapp filterset's param names; the
     old un-prefixed names still work for backward compatibility."""
@@ -427,39 +415,6 @@ def http_auth_context():
         yield access_token
     finally:
         auth_context_var.reset(reset_token)
-
-
-@pytest.mark.asyncio
-async def test_http_transport_search_products(isolated_config_path, http_context, http_auth_context):
-    """Over HTTP transport, search_products uses the OAuth caller's token
-    against DJANGO_BASE_URL, not the local config file."""
-    import actorio_cli.mcp_server as mcp_server
-
-    with patch("actorio_cli.mcp_server.Client") as mock_cls:
-        client = MagicMock()
-        client.mcp_search.return_value = {
-            "summary": {"total": 1},
-            "teaser": [{"price": 9.99, "max_profit": 3.5}],
-            "free": True,
-            "quote": {"quote_id": "q9", "rows": 1, "credits": 1,
-                      "format": "csv", "expires_in": 900},
-        }
-        client.last_credits = {"cost": 0, "remaining": 499, "reset": "x", "warning": None}
-        mock_cls.return_value = client
-        result = await mcp_server._tool_handler(
-            "search_products", {"query": "widget", "country": "DE", "limit": 10}
-        )
-
-    mock_cls.assert_called_once_with(
-        base_url="https://app.actorio.example", token="act_http_test"
-    )
-    parsed = json.loads(result[0].text)
-    assert parsed["free"] is True
-    assert parsed["quote"]["credits"] == 1
-    assert parsed["teaser"][0]["max_profit"] == 3.5
-    # the teaser must never carry sourcing identifiers
-    assert "asin" not in parsed["teaser"][0]
-    assert parsed["_meta"]["credits"]["remaining"] == 499
 
 
 @pytest.mark.asyncio
@@ -583,7 +538,7 @@ async def test_export_format_out_of_credits_over_http(
 
     with patch("actorio_cli.mcp_server.Client") as mock_cls:
         client = MagicMock()
-        client.mcp_search.side_effect = ApiError(
+        client.open_sheet.side_effect = ApiError(
             code="out_of_credits", message="Export costs 5 credits", status=402
         )
         mock_cls.return_value = client
@@ -591,7 +546,8 @@ async def test_export_format_out_of_credits_over_http(
             "search_products", {"query": "lego", "export_format": "csv"}
         )
 
-    assert "out of credits" in result[0].text.lower()
+    assert result.isError
+    assert "out of credits" in result.content[0].text.lower()
 
 
 @pytest.mark.asyncio
@@ -1159,7 +1115,7 @@ async def test_reverse_lookup_tool_removed(isolated_config_path):
     save_config(Config(base_url="https://a", token="t", token_label="l"))
     from actorio_cli.mcp_server import TOOLS, _build_tools, _tool_handler
     assert "reverse_lookup" not in {t.name for t in TOOLS}
-    assert "reverse_lookup" not in {t.name for t in _build_tools(free_search=True)}
+    assert "reverse_lookup" not in {t.name for t in _build_tools(http=True)}
     with patch("actorio_cli.mcp_server.Client"):
         result = await _tool_handler("reverse_lookup", {"asins": "B000000001"})
     assert "Unknown tool" in result[0].text

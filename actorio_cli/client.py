@@ -1,4 +1,6 @@
 from dataclasses import dataclass
+from urllib.parse import quote
+
 import httpx
 
 
@@ -150,6 +152,37 @@ class Client:
         resp = self._http.get(
             f"{self.base_url}/cli/v1/{kind}/mcp-search",
             params=q,
+            headers=self._headers(),
+        )
+        return self._handle(resp)
+
+    def open_sheet(self, kind: str, params: dict, *, refresh: bool = False,
+                   timeout: float = 90.0) -> dict:
+        """Run a search and open all its rows as a sheet. Charges a flat
+        credit for a new sheet; empty and repeated searches are free.
+        Returns {sheet, rows, summary, credits_charged, reused, reason?}."""
+        resp = self._http.post(
+            f"{self.base_url}/cli/v1/sheets",
+            json={"kind": kind, "params": params, "refresh": refresh},
+            headers=self._headers(),
+            timeout=timeout,
+        )
+        return self._handle(resp)
+
+    def query_sheet(self, sheet_id: str, spec: dict) -> dict:
+        """Free: filter, sort, page or total an opened sheet."""
+        resp = self._http.post(
+            f"{self.base_url}/cli/v1/sheets/{quote(sheet_id, safe='')}/query",
+            json=spec,
+            headers=self._headers(),
+        )
+        return self._handle(resp)
+
+    def download_sheet(self, sheet_id: str, *, export_format: str = "csv") -> dict:
+        """Free: a short-lived link to the whole sheet."""
+        resp = self._http.post(
+            f"{self.base_url}/cli/v1/sheets/{quote(sheet_id, safe='')}/download",
+            json={"format": export_format},
             headers=self._headers(),
         )
         return self._handle(resp)
