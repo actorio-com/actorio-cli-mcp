@@ -221,6 +221,7 @@ def _build_tools(free_search: bool) -> list[Tool]:
     return [
         Tool(
             name="search_products",
+            title="Search products",
             description=(
                 "Search Actorio's product catalog (EU retailers/wholesalers matched "
                 "to Amazon listings with profit/ROI estimates). Supports every filter "
@@ -234,6 +235,7 @@ def _build_tools(free_search: bool) -> list[Tool]:
         ),
         Tool(
             name="search_favorites",
+            title="Search favorites",
             description=(
                 "Search the current user's favorited products (same filters as "
                 "search_products). " + search_note
@@ -246,6 +248,7 @@ def _build_tools(free_search: bool) -> list[Tool]:
         ),
         Tool(
             name="search_amazon",
+            title="Search Amazon Flip",
             description=(
                 "Amazon Flip search: Amazon-to-Amazon EU arbitrage (buy on one "
                 "marketplace, sell on another) with fees, buybox and profit data. "
@@ -260,6 +263,7 @@ def _build_tools(free_search: bool) -> list[Tool]:
         ),
         Tool(
             name="export_results",
+            title="Export results",
             description=(
                 "Buy the full result set that a previous search quoted, and get a "
                 "download link for it. CHARGES the user the number of credits the "
@@ -294,6 +298,7 @@ def _build_tools(free_search: bool) -> list[Tool]:
         ),
         Tool(
             name="get_usage",
+            title="Check credit balance",
             description="Get the user's CLI credit balance, monthly allowance and period reset date.",
             inputSchema={"type": "object", "properties": {}},
             annotations=ToolAnnotations(readOnlyHint=True),

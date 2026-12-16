@@ -802,6 +802,15 @@ def test_all_search_tools_have_pagination_props():
         assert "offset" in props, f"{tool.name} missing offset"
 
 
+@pytest.mark.parametrize("http", [True, False])
+def test_every_tool_has_a_display_title(http):
+    """Claude's connector directory rejects tools without one."""
+    from actorio_cli.mcp_server import _build_tools
+
+    titles = [tool.title for tool in _build_tools(http)]
+    assert all(titles) and len(set(titles)) == len(titles)
+
+
 def test_tool_annotations_read_only():
     """Searches are readOnlyHint=True; export_results is not, because it
     spends the user's credits — a host that treats it as read-only might
