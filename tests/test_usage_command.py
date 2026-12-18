@@ -36,6 +36,7 @@ def test_usage_table(mock_client_cls, isolated_config_path):
     assert "1000" in result.output
     assert "250" in result.output
     assert "850" in result.output
+    assert "pack" not in result.output.lower()   # no credit packs in the MVP (#11)
 
 
 @patch("actorio_cli.commands.usage.Client")

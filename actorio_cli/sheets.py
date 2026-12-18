@@ -227,13 +227,14 @@ def open_result(kind: str, data: dict, credits: dict | None) -> CallToolResult:
 
     reason = data.get("reason")
     if reason:
-        view.update(reason=reason, purchase_url=data.get("purchase_url"))
+        view.update(reason=reason)
         out["reason"] = reason
     if reason == "out_of_credits":
         out["_hint"] = (
             f"{total} products matched, but the user has no credits left, so the "
             "sheet was not opened and nothing was charged. Share the summary "
-            f"figures and this link to get more credits: {data.get('purchase_url', '')} "
+            "figures and say their credits come back when the monthly "
+            "allowance resets (get_usage shows the date). "
             "`teaser` is anonymised sample figures, not products you can name."
         )
     elif reason == "upgrade_required":

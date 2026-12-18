@@ -110,8 +110,6 @@ returns every field the backend has for each row.
   actorio amazon export --marketplace DE --roi-min 20 --format xlsx -o flips.xlsx
   ```
 - `actorio usage` — show your credit balance, allowance and reset date.
-- `actorio buy-credits [--no-open]` — open the credit-pack purchase page
-  (billing happens in the Actorio web app).
 - `actorio mcp` — start the MCP server on stdio. Intended to be launched by
   an MCP-capable client, not run interactively.
 

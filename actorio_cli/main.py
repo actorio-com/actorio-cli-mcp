@@ -1,5 +1,5 @@
 import typer
-from actorio_cli.commands import auth, credits as credits_cmd, translate, usage as usage_cmd
+from actorio_cli.commands import auth, translate, usage as usage_cmd
 from actorio_cli.commands.products import products_app
 from actorio_cli.commands.favorites import favorites_app
 from actorio_cli.commands.amazon import amazon_app
@@ -15,7 +15,6 @@ app.command("login")(auth.login)
 app.command("logout")(auth.logout)
 app.command("whoami")(auth.whoami)
 app.command("usage")(usage_cmd.usage)
-app.command("buy-credits")(credits_cmd.buy_credits)
 app.command("translate")(translate.translate_cmd)
 app.add_typer(products_app, name="products")
 app.add_typer(favorites_app, name="favorites")

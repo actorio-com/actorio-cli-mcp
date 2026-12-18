@@ -221,10 +221,3 @@ class Client:
         if 'filename="' in disposition:
             filename = disposition.split('filename="', 1)[1].split('"', 1)[0]
         return resp.content, content_type, filename
-
-    def purchase_info(self) -> dict:
-        resp = self._http.get(
-            f"{self.base_url}/cli/v1/credits/purchase-info",
-            headers=self._headers(),
-        )
-        return self._handle(resp)
