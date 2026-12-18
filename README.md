@@ -103,12 +103,6 @@ returns every field the backend has for each row.
   ```bash
   actorio amazon search --store amazon.es --marketplace DE --roi-min 20
   ```
-- `actorio products|favorites|amazon export [filters...] [--format csv|xlsx] [--output FILE]`
-  — download the full filtered result set (up to 2500 rows), matching the
-  web UI's export buttons. Exports cost more credits than searches.
-  ```bash
-  actorio amazon export --marketplace DE --roi-min 20 --format xlsx -o flips.xlsx
-  ```
 - `actorio usage` — show your credit balance, allowance and reset date.
 - `actorio buy-credits [--no-open]` — open the credit-pack purchase page
   (billing happens in the Actorio web app).
@@ -118,7 +112,7 @@ returns every field the backend has for each row.
 ### Advanced filters
 
 Every filter the web UI offers is available as a flag on
-`products`/`favorites` (and most on `amazon`) search/export commands:
+`products`/`favorites` (and most on `amazon`) search commands:
 
 `--country`, `--type` (RTL/WHL/UPL/EXC), `--store` (repeatable),
 `--upc-list`, `--asin-list`, `--price-min/max` (supplier price VAT
@@ -134,8 +128,7 @@ incl., i.e. the web UI's "Supplier Price" filter), `--marketplace`
 `identifiers`, `price`, `last_scan`, `last_update`).
 
 Plan limits apply exactly as on the web: e.g. filters your plan doesn't
-include are ignored/forced server-side, and product exports require the
-full-search permission.
+include are ignored or forced on the server.
 
 ## Output formats
 
@@ -215,7 +208,6 @@ matching CLI command (including all advanced filters):
 - `search_products`
 - `search_favorites`
 - `search_amazon` — Amazon Flip arbitrage search
-- `export_results` — saves a CSV/XLSX export to a local path
 - `get_usage` — credit balance and reset date
 
 Search responses include `_meta.credits` (cost, remaining, reset) so agents

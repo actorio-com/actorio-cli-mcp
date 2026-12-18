@@ -11,7 +11,6 @@ from mcp.types import (
     CallToolResult,
     Icon,
     Resource,
-    ResourceLink,
     TextContent,
     Tool,
     ToolAnnotations,
@@ -27,9 +26,7 @@ from actorio_cli.config import load_config
 #   local testing), used as the OAuth issuer.
 # DJANGO_BASE_URL: where the actual Actorio API lives — HTTP-transport
 #   calls use the OAuth-verified caller's own token against this, instead
-#   of stdio's single ~/.actorio/config.json. Export downloads over HTTP
-#   transport, export download URLs are rewritten from DJANGO_BASE_URL to
-#   PUBLIC_BASE_URL and proxied back to Django by _handle_export_download.
+#   of stdio's single ~/.actorio/config.json.
 PUBLIC_BASE_URL: str | None = None
 DJANGO_BASE_URL: str | None = None
 
@@ -149,63 +146,30 @@ _AMAZON_FILTER_PROPS = {
     },
 }
 
-_CREDITS_NOTE = (
-    "The response includes _meta.credits (cost of this call, credits "
-    "remaining, reset date) — always tell the user their remaining balance "
-    "after reporting the results, not just on request."
-)
-
-
-_BUY_PROP = {
-    "buy_quote_id": {
-        "type": "string",
-        "description": (
-            "Redeem a quote from a previous search and return the download "
-            "link for the complete result set. CHARGES the credits the quote "
-            "named — only pass this after the user has explicitly agreed to "
-            "that price. When set, all other parameters are ignored."
-        ),
-    },
-}
-
-_EXPORT_FORMAT_PROP = {
-    "export_format": {
-        "type": "string",
-        "enum": ["csv", "xlsx"],
-        "description": (
-            "Format for the downloadable file: 'csv' (default) or 'xlsx'. "
-            "The search itself costs 1 credit; the file costs 1 more."
-        ),
-    },
-}
-
-
 # The search flow depends on the transport. Over HTTP a search opens a sheet
-# (see sheets.py); over stdio it returns a page of rows, and export_format
-# returns a file. Descriptions must match, or agents mis-plan credit spend.
+# (see sheets.py); over stdio it returns a page of rows. Descriptions must
+# match, or agents mis-plan credit spend.
 
 _SEARCH_NOTE_STDIO = (
     "This search costs 1 credit and returns full product rows (up to "
     "`limit`, default 20; large pages may be truncated by the host). The "
     "response includes _meta.credits (cost of this call, remaining balance, "
     "reset date) — report the user's remaining balance along with the "
-    "results. For the complete match set as a spreadsheet, call again with "
-    "the same filters plus export_format='csv' (costs 1 more credit)."
+    "results. For the next page, call again with the same filters and a "
+    "higher offset (each call costs 1 credit)."
 )
 
 
 def _build_tools(http: bool) -> list[Tool]:
     """Tools for the transport in use. Over HTTP, searches open a sheet and
-    query_sheet reads it. export_results and buy_quote_id are
-    no longer offered there, though _tool_handler still honours them for
-    hosts holding an older tool list."""
+    query_sheet reads it."""
     if http:
         search_note = sheets.SEARCH_NOTE
         extra_props = sheets.REFRESH_PROP
         meta = {"_meta": sheets.view_meta()}
     else:
         search_note = _SEARCH_NOTE_STDIO
-        extra_props = {**_EXPORT_FORMAT_PROP, **_BUY_PROP, **_PAGINATION_PROPS}
+        extra_props = _PAGINATION_PROPS
         meta = {}
 
     tools = [
@@ -254,41 +218,6 @@ def _build_tools(http: bool) -> list[Tool]:
             **meta,
         ),
         Tool(
-            name="export_results",
-            title="Export results",
-            description=(
-                "Buy the full result set that a previous search quoted, and get a "
-                "download link for it. CHARGES the user the number of credits the "
-                "quote named — only call this after the user has explicitly agreed "
-                "to that price. The link is the complete list; give it to them. "
-                + _CREDITS_NOTE
-            ),
-            inputSchema={
-                "type": "object",
-                "properties": {
-                    "quote_id": {
-                        "type": "string",
-                        "description": "The quote_id from the search you are buying the results of",
-                    },
-                },
-                "required": ["quote_id"],
-            },
-            # readOnlyHint=False alone is not enough: per the MCP spec
-            # destructiveHint and openWorldHint both DEFAULT TO TRUE once a tool
-            # is not read-only, so leaving them unset declared this as a
-            # destructive, open-world operation. ChatGPT showed it as
-            # "PUBLIC WRITE / OPEN WORLD / DESTRUCTIVE" and would not let the
-            # model call it. It destroys nothing (it renders a file and charges
-            # credits) and touches only Actorio, so both are false. It is NOT
-            # idempotent: redeeming the same quote twice charges twice.
-            annotations=ToolAnnotations(
-                readOnlyHint=False,
-                destructiveHint=False,
-                idempotentHint=False,
-                openWorldHint=False,
-            ),
-        ),
-        Tool(
             name="get_usage",
             title="Check credit balance",
             description="Get the user's CLI credit balance, monthly allowance and period reset date.",
@@ -297,7 +226,7 @@ def _build_tools(http: bool) -> list[Tool]:
         ),
     ]
     if http:
-        tools = [t for t in tools if t.name != "export_results"] + sheets.build_tools()
+        tools += sheets.build_tools()
     return tools
 
 
@@ -348,54 +277,6 @@ def _error_text(e: ApiError) -> str:
     return f"Error [{e.code}]: {e.message}"
 
 
-async def _redeem_quote(client, quote_id: str) -> list:
-    """Charge a quote and hand back the file. Reached two ways — the
-    buy_quote_id parameter on a search tool, and the export_results tool —
-    because not every host exposes both."""
-    try:
-        data = client.redeem_quote(quote_id)
-    except ApiError as e:
-        return [TextContent(type="text", text=_error_text(e))]
-    out = {}
-    if client.last_credits:
-        out["_meta"] = {"credits": client.last_credits}
-    url = data["download_url"]
-    if DJANGO_BASE_URL and PUBLIC_BASE_URL and DJANGO_BASE_URL != PUBLIC_BASE_URL:
-        url = url.replace(DJANGO_BASE_URL, PUBLIC_BASE_URL, 1)
-    out["_hint"] = (
-        f"Charged {data.get('credits_charged')} credits. Give the user this "
-        f"link — it is the complete set of {data.get('rows')} rows and expires "
-        f"in {data.get('expires_in')} seconds."
-    )
-    out["download_url"] = url
-    out["rows"] = data.get("rows")
-    out["filename"] = data.get("filename")
-    out["bytes"] = data.get("bytes")
-    # Also hand the link back as a first-class resource_link, not just a
-    # URL inside a JSON string. A model asked to reproduce a URL in prose
-    # will sometimes "correct" it to whatever domain looks canonical —
-    # observed in the wild, an api-dev host rewritten to the production
-    # one. A resource_link is structured data the host renders itself, so
-    # the model never retypes it.
-    return [
-        TextContent(type="text", text=json.dumps(out, default=str)),
-        ResourceLink(
-            type="resource_link",
-            uri=AnyUrl(url),
-            name=data.get("filename") or "export",
-            title=f"{data.get('rows')} products ({data.get('filename')})",
-            description=(
-                "Complete result set. Give this link to the user exactly as "
-                "provided — do not retype or shorten the URL."
-            ),
-            mimeType="text/csv" if str(data.get("filename", "")).endswith(".csv")
-            else "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-            size=data.get("bytes"),
-        ),
-    ]
-
-
-
 async def _tool_handler(
     name: str, arguments: dict[str, Any]
 ) -> list[TextContent] | CallToolResult:
@@ -415,12 +296,6 @@ async def _tool_handler(
             return [TextContent(type="text", text="Error: not logged in. Run `actorio login` in a terminal first.")]
         client = Client(base_url=cfg.base_url, token=cfg.token)
 
-    if name == "export_results":
-        quote_id = (arguments or {}).get("quote_id")
-        if not quote_id:
-            return [TextContent(type="text", text="Error: quote_id is required. Run a search first to get one.")]
-        return await _redeem_quote(client, str(quote_id))
-
     if PUBLIC_BASE_URL and name in _SHEET_TOOLS:
         return await _sheet_tool(client, name, arguments)
 
@@ -431,25 +306,27 @@ async def _tool_handler(
             return [TextContent(type="text", text=_error_text(e))]
         return [TextContent(type="text", text=json.dumps(data, default=str))]
 
-    # Search tools with optional export_format
+    # Search tools
     kind = _KIND_BY_TOOL.get(name)
     if kind is None:
         return [TextContent(type="text", text=f"Unknown tool: {name}")]
 
     args = dict(arguments or {})
 
-    # Buying the rows is a parameter on the search tool, not a separate tool.
-    # It was a separate tool briefly; ChatGPT never exposed it to the model,
-    # which then invented plausible download URLs rather than admitting it
-    # could not call it. Kept for hosts holding that older tool list.
-    buy_quote_id = args.pop("buy_quote_id", None)
-    if buy_quote_id:
-        return await _redeem_quote(client, str(buy_quote_id))
+    # There are no exports (#10). Hosts holding an older tool list may still
+    # send buy_quote_id or export_format: refuse the first without charging,
+    # and ignore the second.
+    if args.pop("buy_quote_id", None):
+        return _error_result(
+            "Error: exports are not available. Results can only be read in "
+            "the chat; run the search again without buy_quote_id."
+        )
+    args.pop("export_format", None)
 
     if PUBLIC_BASE_URL:
-        # Older tool lists still send paging and format; a sheet has every
-        # row, so they mean nothing here.
-        for key in ("limit", "offset", "export_format"):
+        # Older tool lists still send paging; a sheet has every row, so it
+        # means nothing here.
+        for key in ("limit", "offset"):
             args.pop(key, None)
         refresh = args.pop("refresh", None) is True
         params = _to_query_params(args)
@@ -461,35 +338,13 @@ async def _tool_handler(
             return _error_result(_error_text(e))
         return sheets.open_result(kind, data, client.last_credits)
 
-    # Pull out pagination + export_format before query-param conversion
+    # Pull out pagination before query-param conversion
     raw_limit = args.pop("limit", None)
     limit = int(raw_limit) if raw_limit is not None else None
     offset = int(args.pop("offset", 0))
-    export_format = args.pop("export_format", None)
     params = _to_query_params(args)
 
-    # stdio transport with export_format: unchanged behaviour for local
-    # callers (Claude Code, Codex), which hold their own token and get the
-    # file directly rather than opening a sheet in the chat.
-    if export_format:
-        try:
-            data = client.export_link(kind, params, export_format=export_format)
-        except ApiError as e:
-            return [TextContent(type="text", text=_error_text(e))]
-        download_url = data["download_url"]
-        if DJANGO_BASE_URL and PUBLIC_BASE_URL and DJANGO_BASE_URL != PUBLIC_BASE_URL:
-            download_url = download_url.replace(DJANGO_BASE_URL, PUBLIC_BASE_URL, 1)
-        result = {}
-        if client.last_credits:
-            result["_meta"] = {"credits": client.last_credits}
-        result["_export"] = {
-            "download_url": download_url,
-            "filename": data["filename"],
-            "bytes": data["bytes"],
-        }
-        return [TextContent(type="text", text=json.dumps(result, default=str))]
-
-    # Search-only path (no export_format) — 1 credit
+    # Search — 1 credit
     try:
         data = client.search(kind, params, limit=limit, offset=offset)
     except ApiError as e:
@@ -504,23 +359,20 @@ async def _tool_handler(
     # so a 10-result page is ~50KB / ~12k tokens, and MCP hosts truncate
     # large tool results — ChatGPT demonstrably does. json.dumps emits keys
     # in insertion order, so whatever goes last is what the model never
-    # sees. Credits and the export hint are the two things it must not
+    # sees. Credits and the paging hint are the two things it must not
     # miss, so they lead; the bulky `results` array trails.
     out = {}
     if client.last_credits:
         out["_meta"] = {"credits": client.last_credits}
-    if total > shown:
+    if total > offset + shown:
         # Stated in the response body rather than left to the tool schema:
         # a model that just read 12k tokens of product rows reliably acts
         # on an instruction sitting in front of them, and much less
-        # reliably on one parameter among 38 in the input schema. Without
-        # this, models conclude there is no export and say so to the user.
+        # reliably on one parameter among 38 in the input schema.
         out["_hint"] = (
-            f"Showing {shown} of {total} matches. To give the user ALL {total} "
-            f"as a spreadsheet, call {name} again with the same filters plus "
-            f"export_format='csv' (or 'xlsx'). That returns a download link — "
-            f"there is no separate export tool, and paging with offset is not "
-            f"the way to get the full set."
+            f"Showing {shown} of {total} matches. For the next page, call "
+            f"{name} again with the same filters and offset={offset + shown} "
+            f"(costs 1 more credit)."
         )
     out.update(data)
     return [TextContent(type="text", text=json.dumps(out, default=str))]
@@ -624,34 +476,6 @@ def _detect_ngrok_public_url() -> str | None:
     return None
 
 
-async def _handle_export_download(request):
-    """Proxy download requests to Django's internal unauthenticated export
-    endpoint.  ChatGPT / Claude.ai call the public URL (rewritten by
-    _tool_handler when PUBLIC_BASE_URL != DJANGO_BASE_URL); this handler
-    forwards to Django and streams the cached file back."""
-    from starlette.responses import JSONResponse, Response
-
-    token = request.path_params["token"]
-    filename = request.path_params["filename"]
-    client = Client(base_url=DJANGO_BASE_URL, token=None)
-    try:
-        content, content_type, _ = client.download_export(token, filename)
-    except ApiError as e:
-        return JSONResponse(
-            {"error": {"code": e.code, "message": e.message}},
-            status_code=e.status,
-        )
-    return Response(
-        content,
-        media_type=content_type,
-        headers={
-            "Content-Disposition": f'attachment; filename="{filename}"',
-            # Fetched by the sheet view from the host's sandboxed iframe.
-            "Access-Control-Allow-Origin": "*",
-        },
-    )
-
-
 def build_http_app(
     host: str = "127.0.0.1",
     port: int = 8765,
@@ -720,10 +544,6 @@ def build_http_app(
         # mcp/server/fastmcp/server.py's streamable_http_app().
         Route("/mcp", endpoint=RequireAuthMiddleware(handle_mcp, required_scopes=[],
                                                       resource_metadata_url=resource_metadata_url)),
-        # Proxy export downloads (unauthenticated — the URL token IS the auth).
-        # ChatGPT / Claude.ai fetch this after the export_link handler rewrites
-        # the download_url from DJANGO_BASE_URL to PUBLIC_BASE_URL.
-        Route("/cli/v1/exports/{token}/{filename}", endpoint=_handle_export_download),
     ]
 
     return Starlette(
@@ -752,6 +572,6 @@ def run_http(
     import uvicorn
 
     app = build_http_app(host=host, port=port, public_url=public_url, api_base_url=api_base_url)
-    print(f"MCP public base URL (OAuth issuer + export links): {PUBLIC_BASE_URL}")
+    print(f"MCP public base URL (OAuth issuer): {PUBLIC_BASE_URL}")
     print(f"Actorio API base URL: {DJANGO_BASE_URL}")
     uvicorn.run(app, host=host, port=port)

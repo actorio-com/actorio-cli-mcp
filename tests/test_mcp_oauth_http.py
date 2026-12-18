@@ -86,40 +86,8 @@ def test_valid_bearer_token_reaches_the_mcp_endpoint(app, monkeypatch):
     assert resp.status_code == 200
 
 
-def test_export_download_proxy(app, monkeypatch):
-    """The download proxy route is unauthenticated and forwards to Django's
-    internal export endpoint, streaming the cached file back."""
-    csv_bytes = b"id,name\n1,lego\n"
-
-    def _mock_download(self, token, filename):
-        assert token == "abc123"
-        assert filename == "actorio-products.csv"
-        return csv_bytes, "text/csv; charset=utf-8", "actorio-products.csv"
-
-    monkeypatch.setattr("actorio_cli.client.Client.download_export", _mock_download)
-
+def test_no_export_download_route(app):
+    """There are no exports (#10), so nothing serves export downloads."""
     with TestClient(app) as client:
         resp = client.get("/cli/v1/exports/abc123/actorio-products.csv")
-
-    assert resp.status_code == 200
-    assert resp.content == csv_bytes
-    assert resp.headers["content-type"] == "text/csv; charset=utf-8"
-    assert 'filename="actorio-products.csv"' in resp.headers["content-disposition"]
-
-
-def test_export_download_proxy_not_found(app, monkeypatch):
-    """When Django returns 404 (expired/missing export), the proxy surfaces
-    the error as JSON with the original status code."""
-    from actorio_cli.client import ApiError
-
-    def _mock_not_found(self, token, filename):
-        raise ApiError(code="export_not_found", message="Export not found or expired", status=404)
-
-    monkeypatch.setattr("actorio_cli.client.Client.download_export", _mock_not_found)
-
-    with TestClient(app) as client:
-        resp = client.get("/cli/v1/exports/expired/x.csv")
-
     assert resp.status_code == 404
-    data = resp.json()
-    assert data["error"]["code"] == "export_not_found"

@@ -1,8 +1,8 @@
 import typer
 from actorio_cli.commands import products as p
-from actorio_cli.commands._common import run_export, run_search
+from actorio_cli.commands._common import run_search
 
-favorites_app = typer.Typer(help="Favorites search and export", no_args_is_help=True)
+favorites_app = typer.Typer(help="Favorites search", no_args_is_help=True)
 
 
 @favorites_app.command("search")
@@ -51,11 +51,7 @@ def search(
              "page with --offset/--limit while pagination.has_more is true",
     ),
 ):
-    """Search your saved favorites.
-
-    For CSV/XLSX files use `actorio favorites export` — costs more credits
-    than a search.
-    """
+    """Search your saved favorites."""
     params = p._collect(
         query, country, type_, store, upc_list, asin_list, price_min, price_max,
         marketplace, price_reference, last_update, missing_fba, multipack,
@@ -66,28 +62,3 @@ def search(
         sales_month_min, sales_month_max, sales_month_logic, sort,
     )
     run_search("favorites", params, limit=limit, offset=offset, as_json=as_json)
-
-
-@favorites_app.command("export")
-def export(
-    query: str = p.QUERY,
-    country: str = p.COUNTRY,
-    store: list[str] = p.STORE,
-    upc_list: str = p.UPC_LIST,
-    asin_list: str = p.ASIN_LIST,
-    export_format: str = typer.Option("csv", "--format", help="csv or xlsx"),
-    output: str = typer.Option(None, "--output", "-o", help="Output file path (default: server-suggested filename)"),
-):
-    """Export your favorites (up to 2500 rows). Costs more credits than a search."""
-    params: dict = {}
-    if query:
-        params["keywords"] = query
-    if country:
-        params["country"] = country
-    if store:
-        params["store"] = list(store)
-    if upc_list:
-        params["upc_list"] = upc_list
-    if asin_list:
-        params["asin_list"] = asin_list
-    run_export("favorites", params, export_format, output)

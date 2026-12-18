@@ -94,68 +94,6 @@ class Client:
         )
         return self._handle(resp)
 
-    def export(self, kind: str, params: dict, *, export_format: str = "csv",
-               timeout: float = 180.0) -> tuple[bytes, str]:
-        """Download a CSV/XLSX export. Returns (content, suggested_filename)."""
-        q = dict(params)
-        q["_export"] = export_format
-        resp = self._http.get(
-            f"{self.base_url}/cli/v1/{kind}/export",
-            params=q,
-            headers=self._headers(),
-            timeout=timeout,
-        )
-        self._capture_credits(resp)
-        if resp.status_code >= 400:
-            try:
-                err = resp.json().get("error", {})
-                raise ApiError(
-                    code=err.get("code", "unknown"),
-                    message=err.get("message", resp.text),
-                    status=resp.status_code,
-                )
-            except ApiError:
-                raise
-            except Exception:
-                raise ApiError(code="unknown", message=resp.text, status=resp.status_code)
-
-        filename = f"actorio-{kind}.{export_format}"
-        disposition = resp.headers.get("Content-Disposition", "")
-        if 'filename="' in disposition:
-            filename = disposition.split('filename="', 1)[1].split('"', 1)[0]
-        return resp.content, filename
-
-    def export_link(self, kind: str, params: dict, *, export_format: str = "csv") -> dict:
-        """Remote/HTTP-transport export: Django renders + caches the file
-        and hands back a short-lived download_url instead of streaming
-        bytes — used only when PUBLIC_BASE_URL is set (see mcp_server.py).
-        Returns {filename, content_type, bytes, download_url}."""
-        q = dict(params)
-        q["_export"] = export_format
-        resp = self._http.get(
-            f"{self.base_url}/cli/v1/{kind}/export-link",
-            params=q,
-            headers=self._headers(),
-        )
-        return self._handle(resp)
-
-    def mcp_search(self, kind: str, params: dict, *, export_format: str = "csv") -> dict:
-        """Free, agent-shaped search: aggregates over the whole match set,
-        an identifier-free teaser, and a quote for what the full list costs.
-
-        Charges nothing — counting is not the thing of value, and the teaser
-        carries no store/title/asin/upc/url, so it cannot be swept for a
-        catalogue. Returns {summary, teaser, free, quote?}; `quote` is absent
-        when nothing matched. Redeem it with redeem_quote()."""
-        q = dict(params)
-        q["_export"] = export_format
-        resp = self._http.get(
-            f"{self.base_url}/cli/v1/{kind}/mcp-search",
-            params=q,
-            headers=self._headers(),
-        )
-        return self._handle(resp)
-
     def open_sheet(self, kind: str, params: dict, *, refresh: bool = False,
                    timeout: float = 90.0) -> dict:
         """Run a search and open all its rows as a sheet. Charges a flat
@@ -177,41 +115,6 @@ class Client:
             headers=self._headers(),
         )
         return self._handle(resp)
-
-    def redeem_quote(self, quote_id: str) -> dict:
-        """Buy the full result set a search quoted. Charges exactly the
-        credits the quote named and returns {download_url, rows, bytes,
-        credits_charged, ...}."""
-        resp = self._http.get(
-            f"{self.base_url}/cli/v1/exports/redeem",
-            params={"quote_id": quote_id},
-            headers=self._headers(),
-        )
-        return self._handle(resp)
-
-    def download_export(self, token: str, filename: str) -> tuple[bytes, str, str]:
-        """Fetch a cached export from Django's unauthenticated download endpoint.
-        Returns (content, content_type, filename)."""
-        resp = self._http.get(
-            f"{self.base_url}/cli/v1/exports/{token}/{filename}",
-        )
-        if resp.status_code >= 400:
-            try:
-                err = resp.json().get("error", {})
-                raise ApiError(
-                    code=err.get("code", "unknown"),
-                    message=err.get("message", resp.text),
-                    status=resp.status_code,
-                )
-            except ApiError:
-                raise
-            except Exception:
-                raise ApiError(code="unknown", message=resp.text, status=resp.status_code)
-        content_type = resp.headers.get("Content-Type", "application/octet-stream")
-        disposition = resp.headers.get("Content-Disposition", "")
-        if 'filename="' in disposition:
-            filename = disposition.split('filename="', 1)[1].split('"', 1)[0]
-        return resp.content, content_type, filename
 
     def purchase_info(self) -> dict:
         resp = self._http.get(
