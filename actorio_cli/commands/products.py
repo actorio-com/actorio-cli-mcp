@@ -1,8 +1,8 @@
 import typer
-from actorio_cli.commands._common import run_export, run_search
+from actorio_cli.commands._common import run_search
 from actorio_cli.commands._filters import LOGIC_HELP, build_params
 
-products_app = typer.Typer(help="Product catalog search and export", no_args_is_help=True)
+products_app = typer.Typer(help="Product catalog search", no_args_is_help=True)
 
 
 def _collect(
@@ -142,11 +142,7 @@ def search(
              "page with --offset/--limit while pagination.has_more is true",
     ),
 ):
-    """Search the product catalog.
-
-    For CSV/XLSX files use `actorio products export` — same filters, costs
-    more credits than a search.
-    """
+    """Search the product catalog."""
     params = _collect(
         query, country, type_, store, upc_list, asin_list, price_min, price_max,
         marketplace, price_reference, last_update, missing_fba, multipack,
@@ -157,56 +153,3 @@ def search(
         sales_month_min, sales_month_max, sales_month_logic, sort,
     )
     run_search("products", params, limit=limit, offset=offset, as_json=as_json)
-
-
-@products_app.command("export")
-def export(
-    query: str = QUERY,
-    country: str = COUNTRY,
-    type_: str = TYPE,
-    store: list[str] = STORE,
-    upc_list: str = UPC_LIST,
-    asin_list: str = ASIN_LIST,
-    price_min: float = PRICE_MIN,
-    price_max: float = PRICE_MAX,
-    marketplace: str = MARKETPLACE,
-    price_reference: str = PRICE_REFERENCE,
-    last_update: str = LAST_UPDATE,
-    missing_fba: bool = MISSING_FBA,
-    multipack: bool = MULTIPACK,
-    variations: bool = VARIATIONS,
-    hazmat: bool = HAZMAT,
-    suppressed_buybox: bool = SUPPRESSED_BUYBOX,
-    size: list[str] = SIZE,
-    category: list[str] = CATEGORY,
-    similarity: int = SIMILARITY,
-    competitive_price_min: float = COMPETITIVE_PRICE_MIN,
-    competitive_price_max: float = COMPETITIVE_PRICE_MAX,
-    competitive_price_logic: str = COMPETITIVE_PRICE_LOGIC,
-    profit_min: float = PROFIT_MIN,
-    profit_max: float = PROFIT_MAX,
-    profit_logic: str = PROFIT_LOGIC,
-    roi_min: float = ROI_MIN,
-    roi_max: float = ROI_MAX,
-    roi_logic: str = ROI_LOGIC,
-    profit_month_min: float = PROFIT_MONTH_MIN,
-    profit_month_max: float = PROFIT_MONTH_MAX,
-    profit_month_logic: str = PROFIT_MONTH_LOGIC,
-    sales_month_min: float = SALES_MONTH_MIN,
-    sales_month_max: float = SALES_MONTH_MAX,
-    sales_month_logic: str = SALES_MONTH_LOGIC,
-    sort: str = SORT,
-    export_format: str = typer.Option("csv", "--format", help="csv or xlsx"),
-    output: str = typer.Option(None, "--output", "-o", help="Output file path (default: server-suggested filename)"),
-):
-    """Export the full result set (up to 2500 rows) like the web export button. Costs more credits than a search."""
-    params = _collect(
-        query, country, type_, store, upc_list, asin_list, price_min, price_max,
-        marketplace, price_reference, last_update, missing_fba, multipack,
-        variations, hazmat, suppressed_buybox, size, category, similarity,
-        competitive_price_min, competitive_price_max, competitive_price_logic,
-        profit_min, profit_max, profit_logic, roi_min, roi_max, roi_logic,
-        profit_month_min, profit_month_max, profit_month_logic,
-        sales_month_min, sales_month_max, sales_month_logic, sort,
-    )
-    run_export("products", params, export_format, output)

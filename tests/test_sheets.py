@@ -128,13 +128,12 @@ async def test_sheets_cannot_be_downloaded(http):
     assert "csp" not in sheets.resource_meta()["ui"]
 
 
-async def test_old_quotes_can_still_be_redeemed(http):
-    http.redeem_quote.return_value = {
-        "download_url": "http://127.0.0.1:9000/x.csv", "filename": "x.csv", "rows": 1, "bytes": 9}
+async def test_old_quotes_cannot_be_redeemed(http):
+    """There are no exports (#10). A host holding an older tool list gets
+    no file and is not charged."""
     await mcp_server._tool_handler("export_results", {"quote_id": "q"})
     await mcp_server._tool_handler("search_products", {"buy_quote_id": "q"})
-    assert http.redeem_quote.call_count == 2
-    http.open_sheet.assert_not_called()
+    assert http.method_calls == []
 
 
 # --- what hosts see ------------------------------------------------------
@@ -198,7 +197,8 @@ async def test_stdio_has_no_sheets():
     server = mcp_server.make_server()
     assert types.ListResourcesRequest not in server.request_handlers
     names = {t.name for t in (await ask(server, types.ListToolsRequest())).tools}
-    assert "query_sheet" not in names and "export_results" in names
+    assert "query_sheet" not in names and "search_products" in names
+    assert "export_results" not in names
     assert all("_meta" not in t.model_dump(by_alias=True, exclude_none=True) for t in mcp_server.TOOLS)
 
 

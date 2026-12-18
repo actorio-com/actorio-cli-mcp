@@ -6,7 +6,7 @@ from actorio_cli.commands.amazon import amazon_app
 import actorio_cli.version_check as version_check
 
 app = typer.Typer(
-    help="Actorio CLI — product search, Amazon Flip, exports and MCP server",
+    help="Actorio CLI — product search, Amazon Flip and MCP server",
     # no_args_is_help=False: the callback below shows help for a bare
     # `actorio`, and also needs to run so `--version` works.
     no_args_is_help=False,
@@ -56,7 +56,7 @@ def mcp_cmd(
     public_url: str = typer.Option(
         None, "--public-url",
         help="Public https URL this server is reachable at (e.g. your ngrok URL) — used as the "
-             "OAuth issuer and to build export download links. Auto-detected from a local ngrok "
+             "OAuth issuer. Auto-detected from a local ngrok "
              "if not given.",
     ),
     api_base_url: str = typer.Option(

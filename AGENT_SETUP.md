@@ -1,14 +1,16 @@
 # Actorio CLI — Agent Setup Guide
 
 How to give a coding agent (Claude Code, Codex, or any MCP-capable assistant)
-access to Actorio's product search, Amazon Flip, and export
-capabilities.
+access to Actorio's product search and Amazon Flip.
 
 > **Using claude.ai, the Claude Desktop app or Cowork?** You don't need any of
 > this. Add the hosted remote connector instead: **Settings → Connectors → Add
 > custom connector**, URL `https://ai.actorio.com/mcp`,
 > then sign in to Actorio when prompted. See the
 > [README](README.md#connect-to-claude-claudeai-claude-desktop-cowork) for details.
+
+Use of the CLI and MCP server is subject to the [terms of use](https://ai.actorio.com/cli/v1/terms):
+no resale, no competing database and no AI training.
 
 ## Prerequisites
 
@@ -68,7 +70,7 @@ actorio usage
 The `actorio mcp` command starts a Model Context Protocol server on stdio.
 Your agent launches it as a subprocess and discovers its tools automatically.
 Once configured, the agent can call `search_products`, `search_amazon`,
-`export_results`, etc. without any prompting.
+`get_usage`, etc. without any prompting.
 
 ### Claude Code
 
@@ -158,10 +160,9 @@ webapp filter set exactly.
 | `search_products` | Full product catalog search with all 40+ filters (country, store, price, ROI, profit, marketplace, FBA, hazmat, etc.) |
 | `search_favorites` | Same filters, scoped to the user's saved favorites |
 | `search_amazon` | Amazon Flip — cross-marketplace Amazon-to-Amazon arbitrage. `store` is the source you buy from; `marketplace` the target |
-| `export_results` | Download the full result set as CSV or XLSX (up to 2 500 rows), saved to a local file path. Costs 5× a search |
 | `get_usage` | Current credit balance, monthly allowance, reset date |
 
-Every search/export response includes a `_meta.credits` object:
+Every search response includes a `_meta.credits` object:
 
 ```json
 {
@@ -209,7 +210,6 @@ need to paste anything extra.
 | Action | Credits |
 |---|---|
 | Search (products, favorites, amazon) | **1** |
-| Export (CSV or XLSX) | **5** |
 
 Your monthly allowance depends on your Actorio subscription plan. The agent
 can check remaining credits at any time with `get_usage`. When credits run
@@ -273,6 +273,3 @@ server), the issue is the agent's MCP config path or JSON syntax.
 Your allowance is exhausted. Run `actorio usage` to confirm, then either wait
 for the monthly reset or run `actorio buy-credits`.
 
-**Export returns "upgrade required"**
-Product exports require the `full_search` permission, which comes with higher
-plan tiers. Searches still work; contact Actorio to upgrade.

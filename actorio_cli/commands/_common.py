@@ -40,21 +40,3 @@ def run_search(kind: str, params: dict, *, limit: int | None, offset: int,
         if client.last_credits:
             print_credits_footer(client.last_credits)
 
-
-def run_export(kind: str, params: dict, export_format: str, output: str | None) -> None:
-    export_format = export_format.lower()
-    if export_format not in ("csv", "xlsx"):
-        typer.echo("Format must be csv or xlsx.", err=True)
-        raise typer.Exit(1)
-    client = _client_or_exit()
-    try:
-        content, filename = client.export(kind, params, export_format=export_format)
-    except ApiError as e:
-        _echo_api_error(e)
-        raise typer.Exit(1)
-    path = output or filename
-    with open(path, "wb") as fh:
-        fh.write(content)
-    typer.echo(f"Saved {len(content)} bytes to {path}")
-    if client.last_credits:
-        print_credits_footer(client.last_credits)

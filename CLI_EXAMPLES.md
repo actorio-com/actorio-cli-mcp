@@ -94,9 +94,8 @@ Search for keyboards, output raw JSON, pipe to `jq` to count results.
 
 - **Activate venv first**: `source env/bin/activate`
 - **Check credits**: `actorio usage` (shows monthly allowance/used/remaining)
-- **Export to CSV**: `actorio products export "keyword" --format csv --output results.csv`
 - **List available countries**: Look at MARKETPLACES in `cli_api/search/params.py` (DE, ES, FR, GB, IT)
 - **Similarity filter**: `-–similarity 0` (exact), `1`, `2` (default), `3` (loose)
 - **Size categories**: `--size SML_PAR` (small parcel), `LRG_ENV` (large envelope), etc.
 
-Each search costs **1 credit**; exports cost **5 credits**.
+Each search costs **1 credit**.

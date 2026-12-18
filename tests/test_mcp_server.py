@@ -92,44 +92,8 @@ async def test_unknown_tool_returns_error(isolated_config_path):
 
 
 @pytest.mark.asyncio
-async def test_export_format_skips_search_calls_export_only(isolated_config_path):
-    """When export_format is passed, client.search is NOT called — only
-    export_link. This avoids charging for a redundant search when the user
-    already saw results and just wants the file."""
-    save_config(Config(base_url="https://a", token="t", token_label="l"))
-    from actorio_cli.mcp_server import _tool_handler
-
-    export_data = {
-        "filename": "actorio-products.csv",
-        "content_type": "text/csv; charset=utf-8",
-        "bytes": 12345,
-        "download_url": "https://a/cli/v1/exports/abc/actorio-products.csv",
-    }
-
-    with patch("actorio_cli.mcp_server.Client") as mock_cls:
-        client = MagicMock()
-        client.export_link.return_value = export_data
-        client.last_credits = {"cost": 5, "remaining": 994, "reset": "x", "warning": None}
-        mock_cls.return_value = client
-        result = await _tool_handler(
-            "search_products", {"query": "widget", "export_format": "csv"}
-        )
-
-    parsed = json.loads(result[0].text)
-    # Only export info, no search results
-    assert "results" not in parsed
-    assert parsed["_export"]["download_url"] == export_data["download_url"]
-    assert parsed["_export"]["filename"] == "actorio-products.csv"
-    assert parsed["_meta"]["credits"]["cost"] == 5
-    assert parsed["_meta"]["credits"]["remaining"] == 994
-    # search was NOT called (saves 1 credit)
-    client.export_link.assert_called_once()
-    client.search.assert_not_called()
-
-
-@pytest.mark.asyncio
-async def test_search_without_export_format_skips_export(isolated_config_path):
-    """Without export_format, no export is generated — search only, 1 credit."""
+async def test_search_returns_rows_for_one_credit(isolated_config_path):
+    """A stdio search returns rows and costs 1 credit; nothing else is made."""
     save_config(Config(base_url="https://a", token="t", token_label="l"))
     from actorio_cli.mcp_server import _tool_handler
 
@@ -146,51 +110,6 @@ async def test_search_without_export_format_skips_export(isolated_config_path):
     parsed = json.loads(result[0].text)
     assert "_export" not in parsed
     assert parsed["_meta"]["credits"]["cost"] == 1
-    client.export_link.assert_not_called()
-
-
-@pytest.mark.asyncio
-async def test_export_format_error_surfaces_to_caller(isolated_config_path):
-    """When export_link raises an ApiError, it's surfaced as a readable
-    error message (same as any other tool error)."""
-    save_config(Config(base_url="https://a", token="t", token_label="l"))
-    from actorio_cli.client import ApiError
-    from actorio_cli.mcp_server import _tool_handler
-
-    with patch("actorio_cli.mcp_server.Client") as mock_cls:
-        client = MagicMock()
-        client.export_link.side_effect = ApiError(
-            code="out_of_credits", message="Need 5 credits, have 2", status=402
-        )
-        mock_cls.return_value = client
-        result = await _tool_handler(
-            "search_products", {"query": "lego", "export_format": "csv"}
-        )
-
-    assert "out of credits" in result[0].text.lower()
-    assert "top up" in result[0].text.lower()
-
-
-@pytest.mark.asyncio
-async def test_export_format_explicit_xlsx(isolated_config_path):
-    """export_format='xlsx' is passed through to export_link."""
-    save_config(Config(base_url="https://a", token="t", token_label="l"))
-    from actorio_cli.mcp_server import _tool_handler
-
-    with patch("actorio_cli.mcp_server.Client") as mock_cls:
-        client = MagicMock()
-        client.search.return_value = {"results": [], "pagination": {"total": 0}}
-        client.last_credits = None
-        client.export_link.return_value = {
-            "filename": "actorio-products.xlsx",
-            "content_type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-            "bytes": 999,
-            "download_url": "https://a/exports/x/products.xlsx",
-        }
-        mock_cls.return_value = client
-        await _tool_handler("search_products", {"export_format": "xlsx"})
-
-    assert client.export_link.call_args.kwargs["export_format"] == "xlsx"
 
 
 @pytest.fixture
@@ -209,83 +128,6 @@ def authenticated_http_context():
         yield access_token
     finally:
         auth_context_var.reset(reset_token)
-
-
-@pytest.mark.asyncio
-async def test_search_with_export_format_over_http(isolated_config_path, authenticated_http_context):
-    """Over HTTP transport, search with export_format calls export_link and
-    uses the OAuth caller's token against DJANGO_BASE_URL.  The download_url
-    is rewritten from DJANGO_BASE_URL to PUBLIC_BASE_URL so the MCP client
-    can reach the download proxy route."""
-    import actorio_cli.mcp_server as mcp_server
-    mcp_server.PUBLIC_BASE_URL = "https://example.ngrok-free.app"
-    mcp_server.DJANGO_BASE_URL = "https://app.actorio.example"
-    try:
-        with patch("actorio_cli.mcp_server.Client") as mock_cls:
-            client = MagicMock()
-            client.last_credits = {"cost": 4, "remaining": 995, "reset": "x"}
-            client.redeem_quote.return_value = {
-                "filename": "actorio-products.csv",
-                "rows": 100,
-                "bytes": 17,
-                "credits_charged": 4,
-                "expires_in": 900,
-                "download_url": "https://app.actorio.example/cli/v1/exports/abc123/actorio-products.csv",
-            }
-            mock_cls.return_value = client
-            result = await mcp_server._tool_handler(
-                "export_results", {"quote_id": "q123"}
-            )
-
-        mock_cls.assert_called_once_with(
-            base_url="https://app.actorio.example", token="act_test123"
-        )
-        client.redeem_quote.assert_called_once_with("q123")
-        client.export.assert_not_called()
-        parsed = json.loads(result[0].text)
-        assert parsed["download_url"] == (
-            "https://example.ngrok-free.app/cli/v1/exports/abc123/actorio-products.csv"
-        )
-    finally:
-        mcp_server.PUBLIC_BASE_URL = None
-        mcp_server.DJANGO_BASE_URL = None
-
-
-@pytest.mark.asyncio
-async def test_export_url_not_rewritten_when_urls_match(
-    isolated_config_path, authenticated_http_context,
-):
-    """When PUBLIC_BASE_URL == DJANGO_BASE_URL (production — the MCP service
-    and Django are behind the same domain), the download_url is passed
-    through as-is since no rewrite is needed."""
-    import actorio_cli.mcp_server as mcp_server
-    # Same URL for both — typical prod setup behind a single reverse proxy.
-    mcp_server.PUBLIC_BASE_URL = "https://api.actorio.com"
-    mcp_server.DJANGO_BASE_URL = "https://api.actorio.com"
-    try:
-        with patch("actorio_cli.mcp_server.Client") as mock_cls:
-            client = MagicMock()
-            client.redeem_quote.return_value = {
-                "filename": "f.csv",
-                "rows": 1,
-                "bytes": 5,
-                "credits_charged": 1,
-                "expires_in": 900,
-                "download_url": "https://api.actorio.com/cli/v1/exports/t/f.csv",
-            }
-            mock_cls.return_value = client
-            result = await mcp_server._tool_handler(
-                "export_results", {"quote_id": "q1"}
-            )
-
-        parsed = json.loads(result[0].text)
-        # URL unchanged — same domain, no proxy needed.
-        assert parsed["download_url"] == (
-            "https://api.actorio.com/cli/v1/exports/t/f.csv"
-        )
-    finally:
-        mcp_server.PUBLIC_BASE_URL = None
-        mcp_server.DJANGO_BASE_URL = None
 
 
 @pytest.mark.asyncio
@@ -321,12 +163,12 @@ async def test_all_tools_have_schemas(isolated_config_path):
     names = {t.name for t in TOOLS}
     assert names == {
         "search_products", "search_favorites", "search_amazon",
-        "export_results", "get_usage",
+        "get_usage",
     }
     products = next(t for t in TOOLS if t.name == "search_products")
     props = products.inputSchema["properties"]
     for key in ("roi_min", "profit_month_max", "missing_fba", "category", "sort",
-                "export_format", "exclude_multipack", "exclude_variations",
+                "exclude_multipack", "exclude_variations",
                 "exclude_hazmat", "exclude_suppressed_buybox"):
         assert key in props, f"missing {key}"
 
@@ -341,8 +183,6 @@ def test_stdio_tool_descriptions_say_search_costs_credit():
     assert "1 credit" in products.description
     favorites = next(t for t in TOOLS if t.name == "search_favorites")
     assert "FREE" not in favorites.description
-    export_prop = products.inputSchema["properties"]["export_format"]
-    assert "free either way" not in export_prop["description"]
 
 
 def test_exclude_flag_aliases_map_to_api_params():
@@ -361,27 +201,9 @@ def test_exclude_flag_aliases_map_to_api_params():
     ) == {}
 
 
-@pytest.mark.asyncio
-async def test_search_schema_accepts_export_format():
-    """search_products schema must accept export_format='csv' — the jsonschema
-    validation happens before _tool_handler runs."""
-    import jsonschema
-    from actorio_cli.mcp_server import TOOLS
-
-    products = next(t for t in TOOLS if t.name == "search_products")
-    jsonschema.validate(
-        instance={"query": "lego", "export_format": "csv"},
-        schema=products.inputSchema,
-    )
-    jsonschema.validate(
-        instance={"query": "lego", "export_format": "xlsx"},
-        schema=products.inputSchema,
-    )
-
-
 # ---------------------------------------------------------------------------
 # HTTP transport search paths — exercises the PUBLIC_BASE_URL branch for
-# search tools (not just exports), ensuring the OAuth access token is used
+# search tools, ensuring the OAuth access token is used
 # against DJANGO_BASE_URL for every tool call.
 # ---------------------------------------------------------------------------
 
@@ -435,40 +257,6 @@ async def test_http_transport_get_usage(isolated_config_path, http_context, http
     assert parsed["effective_remaining"] == 1234
 
 
-@pytest.mark.asyncio
-async def test_http_transport_search_with_export_format(
-    isolated_config_path, http_context, http_auth_context
-):
-    """Search with export_format over HTTP — credit meta from export_link is included."""
-    import actorio_cli.mcp_server as mcp_server
-
-    with patch("actorio_cli.mcp_server.Client") as mock_cls:
-        client = MagicMock()
-        payload = {
-            "filename": "actorio-products.csv",
-            "rows": 50,
-            "bytes": 99,
-            "credits_charged": 2,
-            "expires_in": 900,
-            "download_url": "https://app.actorio.example/cli/v1/exports/x/products.csv",
-        }
-        # Redemption is what spends credits; the search before it was free.
-        def _redeem_side_effect(*args, **kwargs):
-            client.last_credits = {"cost": 2, "remaining": 495, "reset": "x", "warning": None}
-            return payload
-        client.redeem_quote.side_effect = _redeem_side_effect
-
-        mock_cls.return_value = client
-        result = await mcp_server._tool_handler(
-            "export_results", {"quote_id": "qx"}
-        )
-
-    parsed = json.loads(result[0].text)
-    assert parsed["_meta"]["credits"]["cost"] == 2
-    assert parsed["_meta"]["credits"]["remaining"] == 495
-    assert parsed["download_url"].endswith("products.csv")
-
-
 # ---------------------------------------------------------------------------
 # Error handling — every ApiError code path, not just out_of_credits.
 # ---------------------------------------------------------------------------
@@ -509,41 +297,21 @@ async def test_tool_generic_api_error(isolated_config_path):
 
 
 @pytest.mark.asyncio
-async def test_export_format_out_of_credits(isolated_config_path):
-    """export_format path surfaces out_of_credits with a helpful message."""
-    save_config(Config(base_url="https://a", token="t", token_label="l"))
-    from actorio_cli.client import ApiError
-    from actorio_cli.mcp_server import _tool_handler
-
-    with patch("actorio_cli.mcp_server.Client") as mock_cls:
-        client = MagicMock()
-        client.export_link.side_effect = ApiError(
-            code="out_of_credits", message="0 credits left", status=402
-        )
-        mock_cls.return_value = client
-        result = await _tool_handler(
-            "search_products", {"query": "lego", "export_format": "csv"}
-        )
-
-    assert "out of credits" in result[0].text.lower()
-
-
-@pytest.mark.asyncio
-async def test_export_format_out_of_credits_over_http(
+async def test_out_of_credits_over_http(
     isolated_config_path, http_context, http_auth_context
 ):
-    """export_format over HTTP — out_of_credits is surfaced, not swallowed."""
+    """Over HTTP, out_of_credits is surfaced, not swallowed."""
     import actorio_cli.mcp_server as mcp_server
     from actorio_cli.client import ApiError
 
     with patch("actorio_cli.mcp_server.Client") as mock_cls:
         client = MagicMock()
         client.open_sheet.side_effect = ApiError(
-            code="out_of_credits", message="Export costs 5 credits", status=402
+            code="out_of_credits", message="0 credits left", status=402
         )
         mock_cls.return_value = client
         result = await mcp_server._tool_handler(
-            "search_products", {"query": "lego", "export_format": "csv"}
+            "search_products", {"query": "lego"}
         )
 
     assert result.isError
@@ -751,7 +519,7 @@ def test_all_search_tools_have_pagination_props():
     from actorio_cli.mcp_server import TOOLS
 
     for tool in TOOLS:
-        if tool.name in ("get_usage", "export_results"):
+        if tool.name == "get_usage":
             continue
         props = tool.inputSchema["properties"]
         assert "limit" in props, f"{tool.name} missing limit"
@@ -768,23 +536,12 @@ def test_every_tool_has_a_display_title(http):
 
 
 def test_tool_annotations_read_only():
-    """Searches are readOnlyHint=True; export_results is not, because it
-    spends the user's credits — a host that treats it as read-only might
-    call it without asking, which is exactly what must not happen."""
+    """Every stdio tool is readOnlyHint=True."""
     from actorio_cli.mcp_server import TOOLS
 
     for tool in TOOLS:
         assert tool.annotations is not None, f"{tool.name} missing annotations"
-        expected = tool.name != "export_results"
-        assert tool.annotations.readOnlyHint is expected, (
-            f"{tool.name} should be readOnlyHint={expected}"
-        )
-        if not expected:
-            # destructiveHint/openWorldHint default to TRUE for non-read-only
-            # tools, which made ChatGPT render this as DESTRUCTIVE and refuse
-            # to expose it. Both must be explicitly false.
-            assert tool.annotations.destructiveHint is False
-            assert tool.annotations.openWorldHint is False
+        assert tool.annotations.readOnlyHint is True, tool.name
 
 
 # ---------------------------------------------------------------------------
@@ -944,18 +701,10 @@ async def test_search_limit_offset_stripped_from_params(isolated_config_path):
 
 
 # ---------------------------------------------------------------------------
-# Auto-export: when a search returns more results than the current page
-# contains, _tool_handler also calls export_link so the AI can offer a
-# download immediately — one interaction instead of two.
-# ---------------------------------------------------------------------------
-
-
-
-# ---------------------------------------------------------------------------
 # Truncation resilience. ChatGPT truncates large tool results, and a
 # full-fidelity product row is ~5KB (186 fields) so a 10-result page runs
 # ~50KB. Whatever json.dumps emits last is what the model never reads, so
-# credits and the export hint have to lead the payload, not trail it.
+# credits and the paging hint have to lead the payload, not trail it.
 # ---------------------------------------------------------------------------
 
 
@@ -979,7 +728,7 @@ async def test_meta_precedes_bulky_results_in_payload(isolated_config_path):
 
 
 @pytest.mark.asyncio
-async def test_export_hint_when_more_matches_than_shown(isolated_config_path):
+async def test_paging_hint_when_more_matches_than_shown(isolated_config_path):
     save_config(Config(base_url="https://a", token="t", token_label="l"))
     from actorio_cli.mcp_server import _tool_handler
     with patch("actorio_cli.mcp_server.Client") as mock_cls:
@@ -995,13 +744,14 @@ async def test_export_hint_when_more_matches_than_shown(isolated_config_path):
     parsed = json.loads(text)
     hint = parsed["_hint"]
     assert "1675" in hint
-    assert "export_format" in hint
+    assert "offset=10" in hint               # next page, not a file
+    assert "export" not in hint.lower()
     assert "search_products" in hint          # names the tool to call again
     assert text.index('"_hint"') < text.index('"results"')
 
 
 @pytest.mark.asyncio
-async def test_no_export_hint_when_all_matches_shown(isolated_config_path):
+async def test_no_paging_hint_when_all_matches_shown(isolated_config_path):
     save_config(Config(base_url="https://a", token="t", token_label="l"))
     from actorio_cli.mcp_server import _tool_handler
     with patch("actorio_cli.mcp_server.Client") as mock_cls:
@@ -1017,99 +767,6 @@ async def test_no_export_hint_when_all_matches_shown(isolated_config_path):
 
 
 @pytest.mark.asyncio
-async def test_export_response_leads_with_meta(isolated_config_path):
-    save_config(Config(base_url="https://a", token="t", token_label="l"))
-    from actorio_cli.mcp_server import _tool_handler
-    with patch("actorio_cli.mcp_server.Client") as mock_cls:
-        client = MagicMock()
-        client.export_link.return_value = {
-            "download_url": "https://api-dev.example/cli/v1/exports/tok/f.csv",
-            "filename": "f.csv",
-            "bytes": 1329256,
-        }
-        client.last_credits = {"cost": 5, "remaining": 994, "reset": "x", "warning": None}
-        mock_cls.return_value = client
-        result = await _tool_handler("search_products", {"export_format": "csv"})
-    text = result[0].text
-    assert text.index('"_meta"') < text.index('"_export"')
-    assert json.loads(text)["_export"]["bytes"] == 1329256
-
-
-@pytest.mark.asyncio
-async def test_export_returns_a_structured_resource_link(
-    isolated_config_path, http_context, http_auth_context
-):
-    """The URL goes back as a resource_link as well as in the JSON, so the
-    host renders it directly. A model retyping a URL in prose has been seen
-    to 'correct' the domain to whatever looks canonical."""
-    import actorio_cli.mcp_server as mcp_server
-
-    with patch("actorio_cli.mcp_server.Client") as mock_cls:
-        client = MagicMock()
-        client.redeem_quote.return_value = {
-            "filename": "actorio-product-search.csv",
-            "rows": 1174,
-            "bytes": 924354,
-            "credits_charged": 8,
-            "expires_in": 900,
-            "download_url": "https://api-dev.getactorio.com/cli/v1/exports/tok/actorio-product-search.csv",
-        }
-        client.last_credits = None
-        mock_cls.return_value = client
-        result = await mcp_server._tool_handler("export_results", {"quote_id": "q"})
-
-    links = [c for c in result if getattr(c, "type", None) == "resource_link"]
-    assert len(links) == 1, "expected exactly one resource_link"
-    link = links[0]
-    # the host-rendered URL must be byte-identical to what the server issued
-    assert str(link.uri) == (
-        "https://api-dev.getactorio.com/cli/v1/exports/tok/actorio-product-search.csv"
-    )
-    assert link.mimeType == "text/csv"
-    assert link.size == 924354
-
-
-@pytest.mark.asyncio
-async def test_buy_quote_id_parameter_redeems_on_the_search_tool(
-    isolated_config_path, http_context, http_auth_context
-):
-    """Redemption has to be reachable via a parameter on a tool the client
-    already has. As a separate tool it was never exposed to the model by
-    ChatGPT, which then invented download URLs instead of saying it couldn't
-    call it — a parameter cannot go missing from an existing tool."""
-    import actorio_cli.mcp_server as mcp_server
-
-    with patch("actorio_cli.mcp_server.Client") as mock_cls:
-        client = MagicMock()
-        client.redeem_quote.return_value = {
-            "filename": "actorio-product-search.csv",
-            "rows": 1174, "bytes": 924354,
-            "credits_charged": 8, "expires_in": 900,
-            "download_url": "https://api-dev.getactorio.com/cli/v1/exports/tok/f.csv",
-        }
-        client.last_credits = None
-        mock_cls.return_value = client
-        result = await mcp_server._tool_handler(
-            "search_products", {"buy_quote_id": "q42"}
-        )
-
-    client.redeem_quote.assert_called_once_with("q42")
-    client.mcp_search.assert_not_called()      # buying, not searching
-    parsed = json.loads(result[0].text)
-    assert parsed["download_url"].endswith("/exports/tok/f.csv")
-    assert parsed["rows"] == 1174
-
-
-def test_buy_quote_id_is_on_every_search_tool():
-    """Whichever search a host exposes, buying must be reachable from it."""
-    from actorio_cli.mcp_server import TOOLS
-    for tool in TOOLS:
-        if tool.name in ("get_usage", "export_results"):
-            continue
-        assert "buy_quote_id" in tool.inputSchema["properties"], tool.name
-
-
-@pytest.mark.asyncio
 async def test_reverse_lookup_tool_removed(isolated_config_path):
     """Reverse search runs in the webapp frontend only (issue #1)."""
     save_config(Config(base_url="https://a", token="t", token_label="l"))
@@ -1119,3 +776,65 @@ async def test_reverse_lookup_tool_removed(isolated_config_path):
     with patch("actorio_cli.mcp_server.Client"):
         result = await _tool_handler("reverse_lookup", {"asins": "B000000001"})
     assert "Unknown tool" in result[0].text
+
+
+# ---------------------------------------------------------------------------
+# No exports (#10). Results are read in chat only; hosts holding an older
+# tool list must not get a file or be charged for asking for one.
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("http", [True, False])
+def test_no_tool_offers_an_export(http):
+    from actorio_cli.mcp_server import _build_tools
+
+    for tool in _build_tools(http):
+        assert tool.name != "export_results"
+        props = tool.inputSchema.get("properties", {})
+        assert "export_format" not in props, tool.name
+        assert "buy_quote_id" not in props, tool.name
+        assert "export" not in tool.description.lower(), tool.name
+
+
+@pytest.mark.asyncio
+async def test_export_results_is_an_unknown_tool(isolated_config_path):
+    save_config(Config(base_url="https://a", token="t", token_label="l"))
+    from actorio_cli.mcp_server import _tool_handler
+    with patch("actorio_cli.mcp_server.Client") as mock_cls:
+        client = MagicMock()
+        mock_cls.return_value = client
+        result = await _tool_handler("export_results", {"quote_id": "q"})
+    assert "unknown tool" in result[0].text.lower()
+    assert client.method_calls == []
+
+
+@pytest.mark.asyncio
+async def test_old_buy_quote_id_is_refused_without_charging(
+    isolated_config_path, http_context, authenticated_http_context
+):
+    import actorio_cli.mcp_server as mcp_server
+    with patch("actorio_cli.mcp_server.Client") as mock_cls:
+        client = MagicMock()
+        mock_cls.return_value = client
+        result = await mcp_server._tool_handler(
+            "search_products", {"buy_quote_id": "q42"}
+        )
+    assert result.isError
+    assert client.method_calls == []          # no search, no sheet, no charge
+
+
+@pytest.mark.asyncio
+async def test_old_export_format_is_ignored_over_stdio(isolated_config_path):
+    save_config(Config(base_url="https://a", token="t", token_label="l"))
+    from actorio_cli.mcp_server import _tool_handler
+    with patch("actorio_cli.mcp_server.Client") as mock_cls:
+        client = MagicMock()
+        client.search.return_value = {"results": [], "pagination": {"total": 0}}
+        client.last_credits = None
+        mock_cls.return_value = client
+        result = await _tool_handler(
+            "search_products", {"query": "lego", "export_format": "csv"}
+        )
+    params = client.search.call_args.args[1]
+    assert "export_format" not in params and "_export" not in params
+    assert "_export" not in json.loads(result[0].text)
