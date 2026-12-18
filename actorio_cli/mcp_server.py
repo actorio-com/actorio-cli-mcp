@@ -196,7 +196,7 @@ _SEARCH_NOTE_STDIO = (
 
 def _build_tools(http: bool) -> list[Tool]:
     """Tools for the transport in use. Over HTTP, searches open a sheet and
-    query_sheet/download_sheet read it. export_results and buy_quote_id are
+    query_sheet reads it. export_results and buy_quote_id are
     no longer offered there, though _tool_handler still honours them for
     hosts holding an older tool list."""
     if http:
@@ -305,7 +305,7 @@ def _build_tools(http: bool) -> list[Tool]:
 # the transport-correct list at request time.
 TOOLS: list[Tool] = _build_tools(http=False)
 
-_SHEET_TOOLS = {"query_sheet", "download_sheet", "sheet_page"}
+_SHEET_TOOLS = {"query_sheet", "sheet_page"}
 
 _KIND_BY_TOOL = {
     "search_products": "products",
@@ -535,7 +535,7 @@ def _register_sheet_view(server: Server) -> None:
                 name="Actorio sheet",
                 description="Interactive table for search results",
                 mimeType=sheets.VIEW_MIME,
-                _meta=sheets.resource_meta(PUBLIC_BASE_URL),
+                _meta=sheets.resource_meta(),
             )
         ]
 
@@ -547,7 +547,7 @@ def _register_sheet_view(server: Server) -> None:
             ReadResourceContents(
                 content=sheets.VIEW_HTML,
                 mime_type=sheets.VIEW_MIME,
-                meta=sheets.resource_meta(PUBLIC_BASE_URL),
+                meta=sheets.resource_meta(),
             )
         ]
 
@@ -558,11 +558,6 @@ async def _sheet_tool(client, name: str, arguments: dict) -> CallToolResult:
     if not sheet_id:
         return _error_result("Error: sheet_id is required. Run a search first to get one.")
     try:
-        if name == "download_sheet":
-            data = await to_thread.run_sync(
-                lambda: client.download_sheet(sheet_id, export_format=args.get("format") or "csv")
-            )
-            return sheets.download_result(data, PUBLIC_BASE_URL)
         data = await to_thread.run_sync(lambda: client.query_sheet(sheet_id, args))
         return sheets.page_result(data)
     except ApiError as e:
