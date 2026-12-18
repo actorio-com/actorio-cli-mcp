@@ -340,8 +340,9 @@ def _to_query_params(args: dict) -> dict:
 def _error_text(e: ApiError) -> str:
     if e.code == "out_of_credits":
         return (
-            f"Out of credits: {e.message}. The user can run `actorio buy-credits` "
-            "or visit their Actorio billing page to top up."
+            f"Out of credits: {e.message}. The user's credits come back when "
+            "their monthly allowance resets; get_usage shows the date. Don't "
+            "retry until then."
         )
     if e.code == "upgrade_required":
         return f"Upgrade required: {e.message}. This feature needs a higher Actorio plan."

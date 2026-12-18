@@ -73,7 +73,8 @@ async def test_tool_out_of_credits_message(isolated_config_path):
         mock_cls.return_value = client
         result = await _tool_handler("search_products", {})
     assert "out of credits" in result[0].text.lower()
-    assert "billing" in result[0].text.lower() or "top up" in result[0].text.lower()
+    assert "allowance resets" in result[0].text.lower()
+    assert "buy" not in result[0].text.lower()
 
 
 @pytest.mark.asyncio
@@ -168,7 +169,7 @@ async def test_export_format_error_surfaces_to_caller(isolated_config_path):
         )
 
     assert "out of credits" in result[0].text.lower()
-    assert "top up" in result[0].text.lower()
+    assert "allowance resets" in result[0].text.lower()
 
 
 @pytest.mark.asyncio
