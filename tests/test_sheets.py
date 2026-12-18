@@ -119,16 +119,13 @@ async def test_sheet_errors_are_marked_as_errors(http):
     assert (await mcp_server._tool_handler("query_sheet", {})).isError
 
 
-@pytest.mark.parametrize("api_url", [
-    "http://127.0.0.1:9000/cli/v1/exports/tok/a.csv",
-    "https://api-dev.example/cli/v1/exports/tok/a.csv",
-])
-async def test_download_link_uses_the_origin_the_view_may_contact(http, api_url):
-    http.download_sheet.return_value = {"download_url": api_url, "filename": "a.csv", "rows": 3}
-    _, out = await call("download_sheet", {"sheet_id": "sh1", "format": "xlsx"})
-    http.download_sheet.assert_called_once_with("sh1", export_format="xlsx")
-    assert out["download_url"] == f"{PUBLIC}/cli/v1/exports/tok/a.csv"
-    assert sheets.resource_meta(PUBLIC)["ui"]["csp"]["connectDomains"] == [PUBLIC]
+async def test_sheets_cannot_be_downloaded(http):
+    """download_sheet handed over a whole sheet for free (#9). A host holding
+    an older tool list may still call it; nothing is fetched."""
+    result = await mcp_server._tool_handler("download_sheet", {"sheet_id": "sh1", "format": "csv"})
+    assert "Unknown tool" in result[0].text
+    assert not any(c[0] == "download_sheet" for c in http.method_calls)
+    assert "csp" not in sheets.resource_meta()["ui"]
 
 
 async def test_old_quotes_can_still_be_redeemed(http):
@@ -151,7 +148,7 @@ async def test_tool_list_over_http(http):
     tools = {t.name: t for t in (await ask(server, types.ListToolsRequest())).tools}
     assert set(tools) == {
         "search_products", "search_favorites", "search_amazon",
-        "query_sheet", "download_sheet", "sheet_page", "get_usage",
+        "query_sheet", "sheet_page", "get_usage",
     }
     for name in ("search_products", "search_favorites", "search_amazon"):
         dumped = tools[name].model_dump(by_alias=True)
@@ -176,7 +173,7 @@ async def test_view_resource(http):
     for uri in (sheets.VIEW_URI, "ui://actorio/sheet-00000000.html"):
         content = await read(uri)
         assert content["mimeType"] == "text/html;profile=mcp-app"
-        assert content["_meta"]["ui"]["csp"]["connectDomains"] == [PUBLIC]
+        assert "csp" not in content["_meta"]["ui"]
         assert content["text"].startswith("<!DOCTYPE html>")
     with pytest.raises(ValueError):
         await read("ui://actorio/other.html")
@@ -184,10 +181,17 @@ async def test_view_resource(http):
 
 def test_view_is_self_contained():
     """Hosts block every origin we don't declare."""
-    for needle in ("src=", "@import", "<link", "innerHTML"):
+    for needle in ("src=", "@import", "<link", "innerHTML", "fetch(", "download_sheet"):
         assert needle not in sheets.VIEW_HTML
     # sandboxes without allow-forms drop submit events silently
     assert "<form id" not in sheets.VIEW_HTML
+
+
+@pytest.mark.parametrize("http_transport", [False, True])
+async def test_no_transport_lists_download_sheet(http_transport):
+    names = {t.name for t in mcp_server._build_tools(http=http_transport)}
+    assert "download_sheet" not in names
+    assert "download_sheet" not in {t.name for t in mcp_server.TOOLS}
 
 
 async def test_stdio_has_no_sheets():
