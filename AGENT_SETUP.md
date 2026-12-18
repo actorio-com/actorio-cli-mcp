@@ -9,6 +9,9 @@ access to Actorio's product search and Amazon Flip.
 > then sign in to Actorio when prompted. See the
 > [README](README.md#connect-to-claude-claudeai-claude-desktop-cowork) for details.
 
+Use of the CLI and MCP server is subject to the [terms of use](https://ai.actorio.com/cli/v1/terms):
+no resale, no competing database and no AI training.
+
 ## Prerequisites
 
 - **Python 3.10+** and **pipx** (install with `brew install pipx` on macOS, or

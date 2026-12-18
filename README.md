@@ -5,6 +5,9 @@ same search endpoints the web UI uses (products, favorites, Amazon) and
 exposes them both as interactive CLI commands and as tools for AI
 assistants via the Model Context Protocol.
 
+Use of the CLI and MCP server is subject to the [terms of use](https://ai.actorio.com/cli/v1/terms): no
+resale, no competing database and no AI training.
+
 ## Install
 
 Install from PyPI — pipx is recommended so the `actorio` entry point gets an
