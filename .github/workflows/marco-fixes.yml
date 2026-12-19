@@ -2,7 +2,8 @@
 #
 # Runs when Marco submits a review (line notes included) or comments on a PR
 # conversation. Claude pushes fixes to that PR's own branch and replies on the
-# thread. It never merges, releases, or pushes to main.
+# thread, and flags decisions it leaves for Ari with @arichazan and the
+# decision-needed label. It never merges, releases, or pushes to main.
 #
 # Needs the Claude GitHub App installed on this repo and one of these secrets:
 # CLAUDE_CODE_OAUTH_TOKEN or ANTHROPIC_API_KEY (`/install-github-app` in Claude
@@ -90,15 +91,20 @@ jobs:
                - A concrete change to this PR's code, tests, docs or translations: fix it.
                - A decision for Ari or Marco (product choices, numbers, "Marco to decide",
                  scope beyond this PR, anything needing a release or a server):
-                 change nothing; reply that it is left for Ari to decide.
+                 change nothing. Reply starting with "@arichazan", saying in one or two
+                 sentences what needs deciding, and add the label:
+                 `gh api repos/${{ github.repository }}/issues/${{ env.PR }}/labels -f 'labels[]=decision-needed'`.
                - Information, approval or a status report: do nothing and don't reply.
+               If the PR has the label decision-needed and, after this run, none of
+               Marco's notes is still waiting on a decision, remove it:
+               `gh api -X DELETE repos/${{ github.repository }}/issues/${{ env.PR }}/labels/decision-needed`.
             3. After fixing, run `env/bin/python -m pytest -q`. Push only if every test
                passes. If you can't make them pass, push nothing and reply with the failure.
             4. Commit with a message naming what Marco asked for, then `git push` to this
                PR's branch only.
             5. Reply on each handled note: one or two plain sentences on what changed,
                with the commit's short sha. Reply inline to line notes; use one PR comment
-               for the others. Don't @-mention anyone.
+               for the others. Don't @-mention anyone, except @arichazan on decisions.
 
             Never: merge, force-push, push to main, change the PR's base, open new PRs,
             push tags, bump the version, touch secrets or publish anything.
