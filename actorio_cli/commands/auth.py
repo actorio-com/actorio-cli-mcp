@@ -1,11 +1,13 @@
 import socket
 import time
 import webbrowser
-from urllib.parse import urlsplit
 import httpx
 import typer
 from actorio_cli.client import Client, ApiError
-from actorio_cli.config import DEFAULT_BASE_URL, TEST_HOST, Config, load_config, save_config
+from actorio_cli.config import (
+    DEFAULT_BASE_URL, TEST_HOST, TEST_HOST_LAST_DAY, Config, is_test_site,
+    load_config, save_config,
+)
 import actorio_cli.config as cfg_module
 
 # Search kinds the CLI has commands for. The server may report others (e.g.
@@ -23,9 +25,10 @@ def warn_if_on_test_site(subcommand: str | None) -> None:
         cfg = load_config()
     except Exception:
         return  # the command itself reports a broken config file
-    if cfg and urlsplit(cfg.base_url).hostname == TEST_HOST:
+    if cfg and is_test_site(cfg.base_url):
         typer.echo(
-            f"Note: you're logged in to Actorio's test site ({TEST_HOST}). "
+            f"Note: you're logged in to Actorio's test site ({TEST_HOST}), "
+            f"which you can use until {TEST_HOST_LAST_DAY}. "
             "Run `actorio login` to switch. Your account and credits are the same.",
             err=True,
         )

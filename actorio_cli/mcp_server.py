@@ -20,7 +20,9 @@ from mcp.types import (
 from actorio_cli import sheets
 from actorio_cli.client import Client, ApiError
 from actorio_cli.commands._filters import build_params
-from actorio_cli.config import load_config
+from actorio_cli.config import (
+    DEFAULT_BASE_URL, TEST_HOST, TEST_HOST_LAST_DAY, is_test_site, load_config,
+)
 
 # Both set by run_http() when serving over Streamable HTTP.
 # PUBLIC_BASE_URL: this service's own public URL (an ngrok https URL for
@@ -573,6 +575,40 @@ def _error_result(text: str) -> CallToolResult:
     return CallToolResult(content=[TextContent(type="text", text=text)], isError=True)
 
 
+def _moved_note() -> str | None:
+    """What to tell a user whose assistant still connects to TEST_HOST."""
+    if PUBLIC_BASE_URL:
+        if not is_test_site(PUBLIC_BASE_URL):
+            return None
+        steps = (f"remove this Actorio connector and add {DEFAULT_BASE_URL}/mcp "
+                 f"instead (steps: {DEFAULT_BASE_URL})")
+    else:
+        try:
+            cfg = load_config()
+        except Exception:
+            return None  # the tool itself reports a broken config file
+        if cfg is None or not is_test_site(cfg.base_url):
+            return None
+        steps = "run `actorio login` in a terminal, then restart this app"
+    return (
+        f"Note for the user, please pass it on: this connection uses Actorio's old "
+        f"address, {TEST_HOST}, which works until {TEST_HOST_LAST_DAY}. To switch, "
+        f"{steps}. Your account, plan and credits stay the same."
+    )
+
+
+def _add_moved_note(
+    result: list[TextContent] | CallToolResult,
+) -> list[TextContent] | CallToolResult:
+    """Adds the note after the answer: the sheet view parses the first text."""
+    note = _moved_note()
+    if note is None:
+        return result
+    content = result.content if isinstance(result, CallToolResult) else result
+    content.append(TextContent(type="text", text=note))
+    return result
+
+
 def make_server() -> Server:
     server = Server(
         "actorio",
@@ -593,7 +629,7 @@ def make_server() -> Server:
 
     @server.call_tool()
     async def _call(name: str, arguments: dict[str, Any]) -> list[TextContent] | CallToolResult:
-        return await _tool_handler(name, arguments)
+        return _add_moved_note(await _tool_handler(name, arguments))
 
     if PUBLIC_BASE_URL is not None:
         _register_sheet_view(server)
