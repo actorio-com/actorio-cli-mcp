@@ -2,10 +2,19 @@ import json
 import os
 from dataclasses import dataclass, asdict
 from pathlib import Path
+from urllib.parse import urlsplit
 
 DEFAULT_BASE_URL = "https://ai.actorio.com"
 # Served everyone until 2026-12-16; now only for testing.
 TEST_HOST = "clitest.actorio.com"
+# The last day customers can use TEST_HOST, as announced to them by email.
+TEST_HOST_LAST_DAY = "31 January 2027"
+
+
+
+def is_test_site(base_url: str | None) -> bool:
+    return bool(base_url) and urlsplit(base_url).hostname == TEST_HOST
+
 
 DEFAULT_PATH = Path.home() / ".actorio" / "config.json"
 
