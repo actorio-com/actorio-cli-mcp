@@ -175,9 +175,9 @@ needs no `actorio login`.
 Search results open as an interactive sheet inside the chat, with up to 2,500
 products. Each new search costs 1 credit, charged automatically. Searches with
 no matches are free, and so is repeating a search within 24 hours. Sorting,
-filtering, follow-up questions and CSV/Excel downloads are always free. Remote
-tools: `search_products`, `search_favorites`, `search_amazon`, `query_sheet`,
-`download_sheet`, `get_usage`.
+filtering and follow-up questions are always free. Remote tools:
+`search_products`, `search_favorites`, `search_amazon`, `query_sheet`,
+`get_usage`.
 
 ## Local MCP server (Claude Code, Claude Desktop config, other agents)
 

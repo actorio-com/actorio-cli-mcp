@@ -48,7 +48,6 @@ button:hover:not(:disabled) { background: var(--bg-soft); }
 button:disabled { opacity: .5; cursor: default; }
 :focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
 #search { flex: 1 1 160px; min-width: 0; }
-.push { margin-left: auto; }
 
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .chip { min-height: 26px; padding: 2px 8px; background: var(--bg-soft); border-color: var(--line); font-size: var(--small); }
@@ -120,8 +119,6 @@ dd { margin: 0; font-size: 16px; font-variant-numeric: tabular-nums; }
       <button id="prev" type="button">Previous</button>
       <button id="next" type="button">Next</button>
       <span id="status" role="status"></span>
-      <button class="push" id="csv" type="button">Download CSV</button>
-      <button id="xlsx" type="button">Download Excel</button>
     </div>
   </section>
 </main>
@@ -384,40 +381,6 @@ async function openLink(url) {
   } catch { fail("The link couldn't be opened from here."); }
 }
 
-const toBase64 = (blob) => new Promise((resolve, reject) => {
-  const reader = new FileReader();
-  reader.onload = () => resolve(reader.result.split(",", 2)[1]);
-  reader.onerror = () => reject(reader.error);
-  reader.readAsDataURL(blob);
-});
-
-async function download(format, button) {
-  button.disabled = true;
-  fail("");
-  try {
-    const file = await callTool("download_sheet", { sheet_id: state.id, format });
-    if (host.downloadFile) {
-      let resource;
-      try {
-        const response = await fetch(file.download_url);
-        if (!response.ok) throw new Error();
-        const mimeType = file.content_type.split(";")[0], uri = `file:///${file.filename}`;
-        resource = format === "csv"
-          ? { uri, mimeType, text: await response.text() }
-          : { uri, mimeType, blob: await toBase64(await response.blob()) };
-      } catch { resource = null; }             // the host blocked the fetch; link instead
-      if (resource) {
-        // isError also means the user closed the save dialog, so say nothing.
-        await request("ui/download-file", { contents: [{ type: "resource", resource }] });
-        return;
-      }
-    }
-    await openLink(file.download_url);
-  } catch (e) {
-    fail(e.message || "The download didn't work. Please try again.");
-  } finally { button.disabled = false; }
-}
-
 function syncOps() {
   const type = column($("f-column").value).type;
   $("f-op").replaceChildren(...OPS[type].map(([value, label]) => el("option", { value, textContent: label })));
@@ -461,8 +424,6 @@ $("search").addEventListener("input", () => {
 });
 $("prev").addEventListener("click", () => { state.offset = Math.max(0, state.offset - PAGE); load(); });
 $("next").addEventListener("click", () => { state.offset += PAGE; load(); });
-$("csv").addEventListener("click", (e) => download("csv", e.currentTarget));
-$("xlsx").addEventListener("click", (e) => download("xlsx", e.currentTarget));
 $("buy").addEventListener("click", () => openLink(purchaseUrl));
 $("expand").addEventListener("click", async () => {
   const mode = context.displayMode === "fullscreen" ? "inline" : "fullscreen";

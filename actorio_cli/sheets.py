@@ -8,7 +8,6 @@ stored rows, so neither costs anything and no CSV has to be re-uploaded.
 import hashlib
 import json
 from pathlib import Path
-from urllib.parse import urlsplit
 
 from mcp.types import CallToolResult, TextContent, Tool, ToolAnnotations
 
@@ -92,15 +91,9 @@ def view_meta() -> dict:
     return {"ui": {"resourceUri": VIEW_URI}}
 
 
-def resource_meta(public_base_url: str) -> dict:
-    """The view may contact one origin: ours, to fetch the file it saves."""
-    parts = urlsplit(public_base_url)
-    return {
-        "ui": {
-            "csp": {"connectDomains": [f"{parts.scheme}://{parts.netloc}"]},
-            "prefersBorder": True,
-        }
-    }
+def resource_meta() -> dict:
+    """The view talks only to the host, so it needs no network access."""
+    return {"ui": {"prefersBorder": True}}
 
 
 def build_tools() -> list[Tool]:
@@ -144,24 +137,6 @@ def build_tools() -> list[Tool]:
                             },
                         },
                     },
-                },
-            },
-            annotations=_FREE_READ,
-        ),
-        Tool(
-            name="download_sheet",
-            title="Download the sheet",
-            description=(
-                "Free. A link to all rows of an opened sheet as a CSV or Excel "
-                "file. Only needed when the user asks for a file. Give them the "
-                "link exactly as returned."
-            ),
-            inputSchema={
-                "type": "object",
-                "required": ["sheet_id"],
-                "properties": {
-                    "sheet_id": _QUERY_PROPS["sheet_id"],
-                    "format": {"type": "string", "enum": ["csv", "xlsx"]},
                 },
             },
             annotations=_FREE_READ,
@@ -251,23 +226,6 @@ def open_result(kind: str, data: dict, credits: dict | None) -> CallToolResult:
     if data.get("teaser"):
         out["teaser"] = data["teaser"]
     return _result(out, view)
-
-
-def public_download_url(url: str, public_base_url: str) -> str:
-    """The file through this service's own address, which is the one origin
-    the view is allowed to contact (see resource_meta)."""
-    return f"{public_base_url}{urlsplit(url).path}"
-
-
-def download_result(data: dict, public_base_url: str) -> CallToolResult:
-    out = {
-        "download_url": public_download_url(data["download_url"], public_base_url),
-        "filename": data.get("filename"),
-        "content_type": data.get("content_type"),
-        "rows": data.get("rows"),
-        "expires_in": data.get("expires_in"),
-    }
-    return _result(out, out)
 
 
 def page_result(data: dict) -> CallToolResult:
