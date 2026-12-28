@@ -99,4 +99,4 @@ Search for keyboards, output raw JSON, pipe to `jq` to count results.
 - **Similarity filter**: `-–similarity 0` (exact), `1`, `2` (default), `3` (loose)
 - **Size categories**: `--size SML_PAR` (small parcel), `LRG_ENV` (large envelope), etc.
 
-Each search costs **1 credit**; exports cost **5 credits**.
+Each search costs **1 credit**; exports cost **1 credit per 500 rows** (rounded up), at most 5. The same export again within 24 hours is free.

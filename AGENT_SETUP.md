@@ -158,7 +158,7 @@ webapp filter set exactly.
 | `search_products` | Full product catalog search with all 40+ filters (country, store, price, ROI, profit, marketplace, FBA, hazmat, etc.) |
 | `search_favorites` | Same filters, scoped to the user's saved favorites |
 | `search_amazon` | Amazon Flip — cross-marketplace Amazon-to-Amazon arbitrage. `store` is the source you buy from; `marketplace` the target |
-| `export_results` | Download the full result set as CSV or XLSX (up to 2 500 rows), saved to a local file path. Costs 5× a search |
+| `export_results` | Download the full result set as CSV or XLSX (up to 2 500 rows), saved to a local file path. Costs 1 credit per 500 rows (rounded up), at most 5 |
 | `get_usage` | Current credit balance, monthly allowance, reset date |
 
 Every search/export response includes a `_meta.credits` object:
@@ -209,7 +209,7 @@ need to paste anything extra.
 | Action | Credits |
 |---|---|
 | Search (products, favorites, amazon) | **1** |
-| Export (CSV or XLSX) | **5** |
+| Export (CSV or XLSX) | **1 per 500 rows** (rounded up), at most 5; the same export again within 24 hours is free |
 
 Your monthly allowance depends on your Actorio subscription plan. The agent
 can check remaining credits at any time with `get_usage`. When credits run

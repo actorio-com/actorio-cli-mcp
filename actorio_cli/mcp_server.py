@@ -176,7 +176,8 @@ _EXPORT_FORMAT_PROP = {
         "enum": ["csv", "xlsx"],
         "description": (
             "Format for the downloadable file: 'csv' (default) or 'xlsx'. "
-            "The search itself costs 1 credit; the file costs 1 more."
+            "The file costs 1 credit per 500 rows (rounded up), at most 5. The "
+            "same file again within 24 hours is free."
         ),
     },
 }
@@ -192,7 +193,8 @@ _SEARCH_NOTE_STDIO = (
     "response includes _meta.credits (cost of this call, remaining balance, "
     "reset date) — report the user's remaining balance along with the "
     "results. For the complete match set as a spreadsheet, call again with "
-    "the same filters plus export_format='csv' (costs 1 more credit)."
+    "the same filters plus export_format='csv' (1 credit per 500 rows, "
+    "rounded up, at most 5; free again within 24 hours)."
 )
 
 
@@ -488,6 +490,8 @@ async def _tool_handler(
             "download_url": download_url,
             "filename": data["filename"],
             "bytes": data["bytes"],
+            "rows": data.get("rows"),
+            "credits_charged": data.get("credits_charged"),
         }
         return [TextContent(type="text", text=json.dumps(result, default=str))]
 

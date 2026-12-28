@@ -105,7 +105,8 @@ returns every field the backend has for each row.
   ```
 - `actorio products|favorites|amazon export [filters...] [--format csv|xlsx] [--output FILE]`
   — download the full filtered result set (up to 2500 rows), matching the
-  web UI's export buttons. Exports cost more credits than searches.
+  web UI's export buttons. Costs 1 credit per 500 rows (rounded up), at most
+  5; the same export again within 24 hours is free.
   ```bash
   actorio amazon export --marketplace DE --roi-min 20 --format xlsx -o flips.xlsx
   ```
@@ -175,8 +176,9 @@ needs no `actorio login`.
 Search results open as an interactive sheet inside the chat, with up to 2,500
 products. Each new search costs 1 credit, charged automatically. Searches with
 no matches are free, and so is repeating a search within 24 hours. Sorting,
-filtering, follow-up questions and CSV/Excel downloads are always free. Remote
-tools: `search_products`, `search_favorites`, `search_amazon`, `query_sheet`,
+filtering and follow-up questions are always free. A CSV/Excel download costs
+1 credit per 500 rows (rounded up), at most 5, and is free again within 24
+hours. Remote tools: `search_products`, `search_favorites`, `search_amazon`, `query_sheet`,
 `download_sheet`, `get_usage`.
 
 ## Local MCP server (Claude Code, Claude Desktop config, other agents)
