@@ -87,7 +87,7 @@ async def test_refresh_is_passed_on(http):
 
 
 @pytest.mark.parametrize("data, expected", [
-    ({"reason": "out_of_credits", "purchase_url": "https://buy.example"}, "https://buy.example"),
+    ({"reason": "out_of_credits", "purchase_url": "https://buy.example"}, "allowance resets"),
     ({"reason": "upgrade_required"}, "higher plan"),
 ])
 async def test_unopened_sheet_explains_why(http, data, expected):
@@ -96,6 +96,9 @@ async def test_unopened_sheet_explains_why(http, data, expected):
     result, out = await call("search_products", {})
     assert expected in out["_hint"] and "sheet_id" not in out
     assert result.structuredContent["reason"] == data["reason"]
+    # No credit packs in the MVP (#11): no purchase link reaches the agent or the app.
+    assert "buy.example" not in json.dumps(out)
+    assert "purchase_url" not in result.structuredContent
 
 
 async def test_no_matches_is_free(http):

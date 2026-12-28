@@ -16,7 +16,7 @@ def _client_or_exit() -> Client:
 def _echo_api_error(e: ApiError) -> None:
     if e.code == "out_of_credits":
         typer.echo(f"Out of credits: {e.message}", err=True)
-        typer.echo("Top up with `actorio buy-credits`.", err=True)
+        typer.echo("Run `actorio usage` to see when your credits reset.", err=True)
     elif e.code == "unauthorized":
         typer.echo("Token invalid. Run `actorio login`.", err=True)
     elif e.code == "upgrade_required":

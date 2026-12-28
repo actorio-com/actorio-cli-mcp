@@ -91,19 +91,8 @@ def test_search_sends_advanced_filters(mock_client_cls, isolated_config_path):
     assert params["marketplace"] == "DE"
 
 
-@patch("actorio_cli.commands._common.Client")
-def test_buy_credits_prints_url(mock_client_cls, isolated_config_path):
-    _login()
-    m = MagicMock()
-    m.purchase_info.return_value = {"purchase_url": "https://app.actorio.com/subscriptions/cli_credits/"}
-    mock_client_cls.return_value = m
-    with patch("typer.launch") as mock_launch:
-        result = runner.invoke(app, ["buy-credits"])
-    assert result.exit_code == 0, result.output
-    assert "cli_credits" in result.output
-    mock_launch.assert_called_once()
-
-    with patch("typer.launch") as mock_launch:
-        result = runner.invoke(app, ["buy-credits", "--no-open"])
-    assert result.exit_code == 0
-    mock_launch.assert_not_called()
+def test_no_buy_credits_command():
+    """No credit packs in the MVP (#11): there is nothing to buy."""
+    result = runner.invoke(app, ["buy-credits"])
+    assert result.exit_code != 0
+    assert "buy-credits" not in runner.invoke(app, ["--help"]).output

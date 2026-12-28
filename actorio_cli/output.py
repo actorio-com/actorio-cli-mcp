@@ -249,7 +249,6 @@ def print_usage_table(data: dict) -> None:
     table.add_row("Monthly included", str(monthly_inc))
     table.add_row("Monthly used", f"{monthly_used} ({pct:.0f}%)")
     table.add_row("Monthly remaining", str(data.get("monthly_remaining", 0)))
-    table.add_row("Pack balance", str(data.get("pack_balance", 0)))
     table.add_row("Effective remaining", str(data.get("effective_remaining", 0)))
     table.add_row("Period start", data.get("period_start", "")[:10])
     table.add_row("Period end", data.get("period_end", "")[:10])

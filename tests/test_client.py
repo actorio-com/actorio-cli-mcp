@@ -296,20 +296,9 @@ def test_download_export_without_token_still_omits_auth():
     assert content == csv_bytes
 
 
-# ---------------------------------------------------------------------------
-# purchase_info.
-# ---------------------------------------------------------------------------
-
-
-@respx.mock
-def test_purchase_info():
-    respx.get(f"{BASE}/cli/v1/credits/purchase-info").mock(
-        return_value=httpx.Response(
-            200, json={"purchase_url": "https://app.actorio.com/subscriptions/cli_credits/"}
-        )
-    )
-    data = make_client().purchase_info()
-    assert "cli_credits" in data["purchase_url"]
+def test_no_purchase_info_call():
+    """No credit packs in the MVP (#11): the client never asks for a purchase URL."""
+    assert not hasattr(make_client(), "purchase_info")
 
 
 # ---------------------------------------------------------------------------

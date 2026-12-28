@@ -213,17 +213,8 @@ need to paste anything extra.
 
 Your monthly allowance depends on your Actorio subscription plan. The agent
 can check remaining credits at any time with `get_usage`. When credits run
-out, searches return a clear error; the agent should not retry until you top
-up or your allowance resets.
-
-To buy more credits:
-
-```bash
-actorio buy-credits
-```
-
-This opens the Actorio webapp's credit-pack purchase page in your browser
-(Stripe checkout). Credit packs add to your balance immediately after payment.
+out, searches return a clear error; the agent should not retry until your
+allowance resets.
 
 ## 6. Verify everything works
 
@@ -270,8 +261,7 @@ again. If it sits waiting on stdin (that's correct behavior — it's a stdio
 server), the issue is the agent's MCP config path or JSON syntax.
 
 **Searches return "Out of credits"**
-Your allowance is exhausted. Run `actorio usage` to confirm, then either wait
-for the monthly reset or run `actorio buy-credits`.
+Your allowance is used up. Run `actorio usage` to see when it resets.
 
 **Export returns "upgrade required"**
 Product exports require the `full_search` permission, which comes with higher
