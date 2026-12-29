@@ -122,6 +122,7 @@ dd { margin: 0; font-size: 16px; font-variant-numeric: tabular-nums; }
       <span id="status" role="status"></span>
       <button class="push" id="csv" type="button">Download CSV</button>
       <button id="xlsx" type="button">Download Excel</button>
+      <span id="download-price"></span>
     </div>
   </section>
 </main>
@@ -283,6 +284,10 @@ function setUp() {
   const meta = [`Prices from ${when(info.created_at)}`];
   if (typeof credits === "number") meta.push(`${number(credits)} credits left`);
   $("meta").textContent = meta.join(" · ");
+  const cost = Math.min(5, Math.ceil(info.rows / 500));
+  const price = `Costs ${cost} credit${cost === 1 ? "" : "s"}. Free again within 24 hours.`;
+  $("csv").title = $("xlsx").title = price;
+  $("download-price").textContent = `Download: ${cost} credit${cost === 1 ? "" : "s"}`;
   $("f-column").replaceChildren(...state.columns.map((c) => el("option", { value: c.name, textContent: c.label })));
   $("f-column").value = "max_roi";
   $("search").value = "";

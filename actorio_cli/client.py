@@ -179,7 +179,8 @@ class Client:
         return self._handle(resp)
 
     def download_sheet(self, sheet_id: str, *, export_format: str = "csv") -> dict:
-        """Free: a short-lived link to the whole sheet."""
+        """A short-lived link to the whole sheet. Costs 1 credit per 500 rows
+        (rounded up), at most 5; again within 24 hours is free."""
         resp = self._http.post(
             f"{self.base_url}/cli/v1/sheets/{quote(sheet_id, safe='')}/download",
             json={"format": export_format},

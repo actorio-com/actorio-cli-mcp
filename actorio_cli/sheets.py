@@ -152,9 +152,11 @@ def build_tools() -> list[Tool]:
             name="download_sheet",
             title="Download the sheet",
             description=(
-                "Free. A link to all rows of an opened sheet as a CSV or Excel "
-                "file. Only needed when the user asks for a file. Give them the "
-                "link exactly as returned."
+                "A link to all rows of an opened sheet as a CSV or Excel file. "
+                "Costs 1 credit per 500 rows (rounded up), at most 5, charged "
+                "automatically; the same sheet again within 24 hours is free. "
+                "Only use it when the user asks for a file. Give them the link "
+                "exactly as returned and say how many credits were charged."
             ),
             inputSchema={
                 "type": "object",
@@ -265,6 +267,7 @@ def download_result(data: dict, public_base_url: str) -> CallToolResult:
         "filename": data.get("filename"),
         "content_type": data.get("content_type"),
         "rows": data.get("rows"),
+        "credits_charged": data.get("credits_charged"),
         "expires_in": data.get("expires_in"),
     }
     return _result(out, out)

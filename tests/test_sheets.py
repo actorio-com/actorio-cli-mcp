@@ -131,6 +131,17 @@ async def test_download_link_uses_the_origin_the_view_may_contact(http, api_url)
     assert sheets.resource_meta(PUBLIC)["ui"]["csp"]["connectDomains"] == [PUBLIC]
 
 
+async def test_download_states_its_price_and_what_was_charged(http):
+    http.download_sheet.return_value = {
+        "download_url": "https://a/x.csv", "filename": "x.csv", "rows": 1200,
+        "credits_charged": 3}
+    _, out = await call("download_sheet", {"sheet_id": "sh1"})
+    assert out["credits_charged"] == 3
+    tool = next(t for t in sheets.build_tools() if t.name == "download_sheet")
+    assert "1 credit per 500 rows" in tool.description
+    assert "Free." not in tool.description
+
+
 async def test_old_quotes_can_still_be_redeemed(http):
     http.redeem_quote.return_value = {
         "download_url": "http://127.0.0.1:9000/x.csv", "filename": "x.csv", "rows": 1, "bytes": 9}
